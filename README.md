@@ -66,58 +66,81 @@ Limits:
 
 - No files are written outside the folder, apart from temporary files and
   your downloads, and nothing is written to the registry unless you use one
-  of the Windows features listed under "What is outside the folder" below.
+  of the Windows features listed under "What is in the folder and what is in
+  the registry" below.
 - Saved passwords and cookies are encrypted with a key tied to the Windows
   user account. If you move the folder to another PC or account, bookmarks,
   history, settings and extensions come along, but saved passwords and
   logged-in sessions do not.
 - It updates itself from this repository's releases. See "Updates" below.
 
-## What is outside the folder
+## What is in the folder and what is in the registry
 
-Chromium keeps some of its own bookkeeping in the registry, under
-`HKCU\Software\<product>`. Yatesium keeps it in the folder, or not at all:
+### In the folder
+
+Everything Yatesium needs to run and everything it remembers is in the
+`Yatesium` folder:
+
+| Path | What |
+| --- | --- |
+| `Data\User Data` | Profiles: bookmarks, history, settings, extensions, passwords, cookies, cache, crash dumps |
+| `Data\Startup\beacon.txt` | Start-up beacon of the DLL blocker (see below) |
+| `Data\Startup\block-extension-points` | Empty file. While it exists, the browser process refuses old kinds of code injection |
+| `Data\NativeMessagingHosts\<host name>.json` | Optional. Helper programs for extensions, set up by you |
+| `Data\Update` | Downloaded updates, the update log and the result of the last update check |
+| `Data\no-update.txt` | Optional. Turns the automatic update check off |
+
+Chromium keeps the two `Data\Startup` items and some other bookkeeping in
+the registry, under `HKCU\Software\<product>`. In Yatesium:
 
 | Chromium's registry key | In Yatesium |
 | --- | --- |
 | `BLBeacon` | The file `Data\Startup\beacon.txt` |
-| `BrowserExtensionPointPolicy` | The empty file `Data\Startup\block-extension-points` |
+| `BrowserExtensionPointPolicy` | The file `Data\Startup\block-extension-points` |
 | `ThirdParty`, `UsageStatsInSample` | Not kept. They only served usage statistics |
 | `StabilityMetrics`, `PreferenceMACs` | Not kept. Each was a second copy of something that is in the profile folder anyway |
 
-The first start of a version with this change moves the beacon into the
-folder and removes `HKCU\Software\Yatesium` from the registry.
+Versions up to 159.0.8154.34-2 used the registry for these. The first start
+of a later version copies the beacon into the folder and removes
+`HKCU\Software\Yatesium`.
 
-`Data\Startup\beacon.txt` belongs to the part of the browser that keeps a
-fixed list of known-bad DLLs out of the browser process. It records whether
-the last start with that protection got through, so that a start that breaks
-because of it is followed by a start without it. Deleting the file is safe:
-the protection is off for one start and the browser writes a new file.
+`beacon.txt` belongs to the part of the browser that keeps a fixed list of
+known-bad DLLs out of the browser process. It records whether the last start
+with that protection got through, so that a start that breaks because of it
+is followed by a start without it. Deleting the file is safe: the protection
+is off for one start and the browser writes a new file.
 
-An extension that talks to a helper program ("native messaging") normally
-finds it through the registry. Yatesium looks first for
-`Data\NativeMessagingHosts\<host name>.json`, so a helper can be set up
-without the registry. The registry keys of Chromium and Chrome are still
-read after that, because helper programs register themselves there.
+### In the registry
 
-What Yatesium still writes outside its folder, and only when you use the
-feature:
+Yatesium writes nothing to the registry by itself. It writes there only when
+you use one of these Windows features, because Windows looks for them
+nowhere else:
 
-- Installing a website as an app: shortcuts on the desktop, in the Start menu
-  and on the taskbar, an entry under "Apps & features", and registry entries
-  under `HKCU\Software\Classes` if the app opens file types or links.
-  Windows only looks for these in those places.
-- "Make default browser": registry entries under `HKCU\Software\Classes`,
-  `HKCU\Software\Clients` and `HKCU\Software\RegisteredApplications`.
-- An extension that keeps running after the browser is closed, with that
-  setting on: an entry under `HKCU\...\CurrentVersion\Run`.
+| Feature | Registry |
+| --- | --- |
+| Installing a website as an app | An "Apps & features" entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall`. If the app opens file types or links, entries under `HKCU\Software\Classes` |
+| "Make default browser" | `HKCU\Software\Classes`, `HKCU\Software\Clients\StartMenuInternet`, `HKCU\Software\RegisteredApplications` |
+| An extension that keeps running after the browser is closed, with that setting on | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
+
+Yatesium reads from the registry in one case of its own: an extension that
+talks to a helper program ("native messaging") finds it under
+`Software\Chromium\NativeMessagingHosts` or
+`Software\Google\Chrome\NativeMessagingHosts`, because helper programs
+register themselves there. The file in `Data\NativeMessagingHosts` is looked
+for first. Like any Windows program, it also uses the system's proxy
+settings and certificates.
+
+### Other places outside the folder
+
+- Shortcuts of installed apps: desktop, Start menu, taskbar.
 - Temporary files in `%TEMP%`, and your downloads in your Downloads folder.
 - The profile itself, under `%LOCALAPPDATA%\Yatesium`, but only when the
   folder cannot be written.
-
-Saved passwords and cookies are encrypted with a key that Windows keeps for
-your user account. That key is not a file of Yatesium's and does not move
-with the folder.
+- Saved passwords and cookies are encrypted with a key that Windows keeps for
+  your user account. That key is not a file of Yatesium's and does not move
+  with the folder.
+- The settings file you export from `yatesium://import` goes where you save
+  it.
 
 ## Importing from another browser
 
