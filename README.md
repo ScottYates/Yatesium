@@ -64,14 +64,60 @@ Extract the zip anywhere and run `Yatesium\yatesium.exe`.
 
 Limits:
 
-- Chromium writes a few small values to the registry under
-  `HKCU\Software\Yatesium`. No files are written outside the folder, apart
-  from temporary files and your downloads.
+- No files are written outside the folder, apart from temporary files and
+  your downloads, and nothing is written to the registry unless you use one
+  of the Windows features listed under "What is outside the folder" below.
 - Saved passwords and cookies are encrypted with a key tied to the Windows
   user account. If you move the folder to another PC or account, bookmarks,
   history, settings and extensions come along, but saved passwords and
   logged-in sessions do not.
 - It updates itself from this repository's releases. See "Updates" below.
+
+## What is outside the folder
+
+Chromium keeps some of its own bookkeeping in the registry, under
+`HKCU\Software\<product>`. Yatesium keeps it in the folder, or not at all:
+
+| Chromium's registry key | In Yatesium |
+| --- | --- |
+| `BLBeacon` | The file `Data\Startup\beacon.txt` |
+| `BrowserExtensionPointPolicy` | The empty file `Data\Startup\block-extension-points` |
+| `ThirdParty`, `UsageStatsInSample` | Not kept. They only served usage statistics |
+| `StabilityMetrics`, `PreferenceMACs` | Not kept. Each was a second copy of something that is in the profile folder anyway |
+
+The first start of a version with this change moves the beacon into the
+folder and removes `HKCU\Software\Yatesium` from the registry.
+
+`Data\Startup\beacon.txt` belongs to the part of the browser that keeps a
+fixed list of known-bad DLLs out of the browser process. It records whether
+the last start with that protection got through, so that a start that breaks
+because of it is followed by a start without it. Deleting the file is safe:
+the protection is off for one start and the browser writes a new file.
+
+An extension that talks to a helper program ("native messaging") normally
+finds it through the registry. Yatesium looks first for
+`Data\NativeMessagingHosts\<host name>.json`, so a helper can be set up
+without the registry. The registry keys of Chromium and Chrome are still
+read after that, because helper programs register themselves there.
+
+What Yatesium still writes outside its folder, and only when you use the
+feature:
+
+- Installing a website as an app: shortcuts on the desktop, in the Start menu
+  and on the taskbar, an entry under "Apps & features", and registry entries
+  under `HKCU\Software\Classes` if the app opens file types or links.
+  Windows only looks for these in those places.
+- "Make default browser": registry entries under `HKCU\Software\Classes`,
+  `HKCU\Software\Clients` and `HKCU\Software\RegisteredApplications`.
+- An extension that keeps running after the browser is closed, with that
+  setting on: an entry under `HKCU\...\CurrentVersion\Run`.
+- Temporary files in `%TEMP%`, and your downloads in your Downloads folder.
+- The profile itself, under `%LOCALAPPDATA%\Yatesium`, but only when the
+  folder cannot be written.
+
+Saved passwords and cookies are encrypted with a key that Windows keeps for
+your user account. That key is not a file of Yatesium's and does not move
+with the folder.
 
 ## Importing from another browser
 
@@ -482,6 +528,7 @@ only the files they touch are recompiled.
 | `patches/` | Source patches, applied in name order |
 | `branding/` | Logo files copied over the Chromium originals |
 | `scripts/rebrand.py` | Renames the product in UI strings and translations |
+| `tests/` | Tests for code in the patches that can run without Chromium or Windows. `python3 tests/run_tests.py` runs them; `scripts/check_patches.py` runs them too |
 | `patches/0006`, `0007` | Binary file names and the `yatesium://` address bar |
 | `patches/0008`-`0010` | No policy, no remote experiments, no outside extension installs |
 | `patches/0011`, `0012` | No telemetry, no Safe Browsing |
@@ -497,6 +544,7 @@ only the files they touch are recompiled.
 | `patches/0022` | "Relaunch" after an update also brings back app (PWA) windows |
 | `patches/0023` | The update check on the About page does not wait for the automatic check's start-up delay |
 | `patches/0024` | Twice-daily update check that shows an "Update" bar instead of downloading on its own |
+| `patches/0025` | Start-up values in `Data\Startup` instead of the registry, with a one-time move; native messaging hosts from `Data\NativeMessagingHosts` |
 | `scripts/make_branding.py` | Regenerates the files in `branding/` |
 | `scripts/check_patches.py` | Checks the changes against a Chromium version |
 | `flags.gn` | Build arguments |

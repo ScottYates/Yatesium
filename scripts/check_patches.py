@@ -94,6 +94,11 @@ def main():
                 sys.exit('branding/%s has no counterpart in Chromium %s' %
                          (relative.as_posix(), args.version))
         print('branding: %d files match' % len(branding))
+
+        # Some of the code that the patches add has tests that run without
+        # Chromium and without Windows. See tests/run_tests.py.
+        subprocess.run([sys.executable, str(ROOT / 'tests' / 'run_tests.py')],
+                       check=True)
         print('OK: Yatesium changes apply to Chromium ' + args.version)
     finally:
         if not args.keep:

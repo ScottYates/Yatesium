@@ -1,0 +1,1531 @@
+diff --git a/chrome/browser/extensions/api/messaging/launch_context_win.cc b/chrome/browser/extensions/api/messaging/launch_context_win.cc
+index bde1be53..c226cdcd 100644
+--- a/chrome/browser/extensions/api/messaging/launch_context_win.cc
++++ b/chrome/browser/extensions/api/messaging/launch_context_win.cc
+@@ -14,12 +14,15 @@
+ #include "base/check.h"
+ #include "base/containers/span.h"
+ #include "base/files/file.h"
++#include "base/base_paths.h"
+ #include "base/files/file_path.h"
++#include "base/files/file_util.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback.h"
+ #include "base/location.h"
+ #include "base/logging.h"
+ #include "base/numerics/safe_conversions.h"
++#include "base/path_service.h"
+ #include "base/process/launch.h"
+ #include "base/process/process.h"
+ #include "base/strings/strcat.h"
+@@ -185,6 +188,23 @@ base::FilePath LaunchContext::FindManifest(const std::string& host_name,
+                                            std::string& error_message) {
+   std::wstring host_name_wide = base::UTF8ToWide(host_name);
+ 
++  // Yatesium: a host can be set up without the registry. If permitted, a
++  // manifest named <host name>.json in Data\NativeMessagingHosts next to the
++  // program is used first. The host name has been checked by the caller: small
++  // letters, digits, dots and underscores only.
++  if (allow_user_level_hosts) {
++    base::FilePath program_dir;
++    if (base::PathService::Get(base::DIR_EXE, &program_dir)) {
++      const base::FilePath portable_manifest =
++          program_dir.Append(L"Data")
++              .Append(L"NativeMessagingHosts")
++              .Append(host_name_wide + L".json");
++      if (base::PathExists(portable_manifest)) {
++        return portable_manifest;
++      }
++    }
++  }
++
+   // If permitted, look in HKEY_CURRENT_USER first. If the manifest isn't found
+   // there, then try HKEY_LOCAL_MACHINE. https://crbug.com/40111968#comment7
+   std::wstring path_str;
+diff --git a/chrome/browser/metrics/chrome_metrics_services_manager_client.cc b/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
+index 306a3243..477b6210 100644
+--- a/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
++++ b/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
+@@ -150,11 +150,12 @@ void OnCrosMetricsReportingSettingChange(
+ // Returns the name of a key under HKEY_CURRENT_USER that can be used to store
+ // backups of metrics data. Unused except on Windows.
+ std::wstring GetRegistryBackupKey() {
+-#if BUILDFLAG(IS_WIN)
+-  return install_static::GetRegistryPath().append(L"\\StabilityMetrics");
+-#else
++  // Yatesium: Chromium keeps a second copy of "the last run ended cleanly" in
++  // the registry, under HKCU\Software\<product>\StabilityMetrics. Yatesium is
++  // portable and keeps only the first copy, which is the file "Variations" in
++  // the profile folder. An empty key turns the registry copy off; see
++  // components/metrics/clean_exit_beacon.cc.
+   return std::wstring();
+-#endif
+ }
+ 
+ }  // namespace
+diff --git a/chrome/browser/prefs/profile_pref_store_manager.cc b/chrome/browser/prefs/profile_pref_store_manager.cc
+index 58c6082a..8ebf28f1 100644
+--- a/chrome/browser/prefs/profile_pref_store_manager.cc
++++ b/chrome/browser/prefs/profile_pref_store_manager.cc
+@@ -148,9 +148,15 @@ ProfilePrefStoreManager::CreateTrackedPrefStoreConfiguration(
+       std::move(tracking_configuration), reporting_ids_count, seed_,
+       "ChromeRegistryHashStoreValidationSeed",
+ #if BUILDFLAG(IS_WIN)
+-      base::AsString16(g_preference_validation_registry_path_for_testing
+-                           ? *g_preference_validation_registry_path_for_testing
+-                           : install_static::GetRegistryPath()),
++      // Yatesium: Chromium keeps a second copy of the settings checksums in
++      // the registry, under HKCU\Software\<product>\PreferenceMACs. Yatesium
++      // is portable and does not enforce the checksums (see
++      // chrome_pref_service_factory.cc), so there is no second copy. An empty
++      // path turns the registry store off; see
++      // services/preferences/tracked/tracked_persistent_pref_store_factory.cc.
++      g_preference_validation_registry_path_for_testing
++          ? base::AsString16(*g_preference_validation_registry_path_for_testing)
++          : std::u16string(),
+ #else
+       std::u16string(),
+ #endif
+diff --git a/chrome/browser/win/chrome_elf_init.cc b/chrome/browser/win/chrome_elf_init.cc
+index a164d02f..f18e4f00 100644
+--- a/chrome/browser/win/chrome_elf_init.cc
++++ b/chrome/browser/win/chrome_elf_init.cc
+@@ -16,6 +16,8 @@
+ #include "chrome/chrome_elf/chrome_elf_constants.h"
+ #include "chrome/chrome_elf/dll_hash/dll_hash.h"
+ #include "chrome/chrome_elf/third_party_dlls/public_api.h"
++#include "chrome/chrome_elf/yatesium_beacon_state.h"
++#include "chrome/chrome_elf/yatesium_startup_files.h"
+ #include "chrome/common/chrome_version.h"
+ #include "chrome/common/pref_names.h"
+ #include "chrome/install_static/install_util.h"
+@@ -116,26 +118,107 @@ bool IsBrowserLegacyExtensionPointsBlocked() {
+   return local_state->GetBoolean(prefs::kBlockBrowserLegacyExtensionPoints);
+ }
+ 
++// Yatesium: earlier versions kept a few values in the registry, under
++// HKCU\Software\Yatesium, as Chromium does. They now live in the Data folder
++// next to the program, or are no longer kept at all. This moves what is worth
++// moving and removes the rest, so that nothing of Yatesium is left behind in
++// the registry. After the first run there is nothing to find and this returns
++// at once.
++//
++//   BLBeacon                     Moved to Data\Startup\beacon.txt.
++//   BrowserExtensionPointPolicy  Now the file Data\Startup\
++//                                block-extension-points. Not moved: the browser
++//                                works it out again at every start.
++//   ThirdParty                   Status codes of the DLL blocker, for usage
++//                                statistics. No longer kept.
++//   StabilityMetrics             A second copy of "the last run ended
++//                                cleanly". The first copy is the file
++//                                "Variations" in the profile folder.
++//   PreferenceMACs               A second copy of the settings checksums. The
++//                                first copy is in the profile's own files.
++//   UsageStatsInSample (value)   Part of Chromium's usage statistics. No
++//                                longer kept.
++void MoveRegistryValuesToDataFolder() {
++  const std::wstring product_path = install_static::GetRegistryPath();
++  base::win::RegKey product_key;
++  if (product_key.Open(HKEY_CURRENT_USER, product_path.c_str(),
++                       KEY_READ | KEY_WRITE) != ERROR_SUCCESS) {
++    return;
++  }
++
++  base::win::RegKey beacon_key;
++  if (beacon_key.Open(HKEY_CURRENT_USER, GetBeaconRegistryPath().c_str(),
++                      KEY_QUERY_VALUE) == ERROR_SUCCESS) {
++    yatesium::OldBeaconValues old_values;
++    DWORD number = 0;
++    if (beacon_key.ReadValueDW(blocklist::kBeaconState, &number) ==
++        ERROR_SUCCESS) {
++      old_values.has_state = true;
++      old_values.state = number;
++    }
++    if (beacon_key.ReadValueDW(blocklist::kBeaconAttemptCount, &number) ==
++        ERROR_SUCCESS) {
++      old_values.has_failed_count = true;
++      old_values.failed_count = number;
++    }
++    std::wstring version;
++    if (beacon_key.ReadValue(blocklist::kBeaconVersion, &version) ==
++        ERROR_SUCCESS) {
++      old_values.version = base::WideToUTF8(version);
++    }
++    beacon_key.Close();
++    // A blocker that was disabled after bad starts stays disabled.
++    yatesium::BeaconFile beacon;
++    yatesium::ImportOldBeacon(&beacon, old_values);
++  }
++
++  static constexpr const wchar_t* kOldKeys[] = {
++      L"BLBeacon",         L"BrowserExtensionPointPolicy", L"ThirdParty",
++      L"StabilityMetrics", L"PreferenceMACs",
++  };
++  for (const wchar_t* name : kOldKeys) {
++    product_key.DeleteKey(name);
++  }
++  // "This installation sends statistics", which Yatesium never does.
++  product_key.DeleteValue(L"UsageStatsInSample");
++
++  // Remove the product key as well, unless something else is still in it.
++  const bool has_values = product_key.GetValueCount().value_or(1) != 0;
++  const bool has_subkeys =
++      base::win::RegistryKeyIterator(HKEY_CURRENT_USER, product_path.c_str())
++          .SubkeyCount() != 0;
++  product_key.Close();
++  const size_t separator = product_path.find_last_of(L'\\');
++  if (!has_values && !has_subkeys && separator != std::wstring::npos) {
++    base::win::RegKey parent_key;
++    if (parent_key.Open(HKEY_CURRENT_USER,
++                        product_path.substr(0, separator).c_str(),
++                        KEY_READ | KEY_WRITE) == ERROR_SUCCESS) {
++      parent_key.DeleteKey(product_path.substr(separator + 1).c_str(),
++                           base::win::RegKey::RecursiveDelete(false));
++    }
++  }
++}
++
+ }  // namespace
+ 
+ void InitializeChromeElf() {
++  // Yatesium: before anything below reads the files.
++  MoveRegistryValuesToDataFolder();
++
+   if (base::FieldTrialList::FindFullName(kBrowserBlocklistTrialName) ==
+       kBrowserBlocklistTrialDisabledGroupName) {
+     // Disable the blocklist for all future runs by removing the beacon.
+-    base::win::RegKey blocklist_registry_key(HKEY_CURRENT_USER);
+-    blocklist_registry_key.DeleteKey(GetBeaconRegistryPath().c_str());
++    // Yatesium: the beacon is a file. See yatesium_beacon_state.h.
++    yatesium::DeleteStartupFile(yatesium::kBeaconFileName);
+   } else {
+     BrowserBlocklistBeaconSetup();
+   }
+ 
+-  // Make sure the registry key we read earlier in startup
+-  // sandbox::MITIGATION_EXTENSION_POINT_DISABLE is set properly in reg.
+-  // Note: the very existence of this key signals elf to not enable
+-  // this mitigation on browser next start.
+-  const std::wstring reg_path(install_static::GetRegistryPath().append(
+-      elf_sec::kRegBrowserExtensionPointKeyName));
+-  base::win::RegKey browser_extension_point_registry_key(
+-      HKEY_CURRENT_USER, reg_path.c_str(), KEY_READ);
++  // Make sure the switch that yatesium_elf.dll read earlier in startup for
++  // sandbox::MITIGATION_EXTENSION_POINT_DISABLE is set properly.
++  // Yatesium: Chromium uses the existence of a registry key for this. Here it
++  // is the existence of an empty file in Data\Startup next to the program.
+ 
+   ExtensionPointEnableState extension_point_enable_state =
+       GetExtensionPointsEnableState();
+@@ -146,81 +229,56 @@ void InitializeChromeElf() {
+           sandbox::policy::features::kWinSboxDisableExtensionPoints) &&
+       IsBrowserLegacyExtensionPointsBlocked();
+ 
+-  if (enable_extension_point_policy) {
+-    if (!browser_extension_point_registry_key.Valid()) {
+-      (void)browser_extension_point_registry_key.Create(
+-          HKEY_CURRENT_USER, reg_path.c_str(), KEY_WRITE);
+-    }
+-  } else {
+-    if (browser_extension_point_registry_key.Valid()) {
+-      browser_extension_point_registry_key.DeleteKey(L"");
+-    }
++  if (enable_extension_point_policy !=
++      yatesium::StartupMarkerExists(yatesium::kBlockExtensionPointsFileName)) {
++    yatesium::SetStartupMarker(yatesium::kBlockExtensionPointsFileName,
++                               enable_extension_point_policy);
+   }
+ }
+ 
+ void BrowserBlocklistBeaconSetup() {
+-  base::win::RegKey blocklist_registry_key(HKEY_CURRENT_USER,
+-                                           GetBeaconRegistryPath().c_str(),
+-                                           KEY_QUERY_VALUE | KEY_SET_VALUE);
+-
+-  // No point in trying to continue if the registry key isn't valid.
+-  if (!blocklist_registry_key.Valid())
++  // Yatesium: the beacon is the file Data\Startup\beacon.txt, not a registry
++  // key. The rules are Chromium's and are in
++  // chrome/chrome_elf/yatesium_beacon_state.cc: "setup failed" becomes
++  // "disabled", and a beacon that is missing, unreadable or from another
++  // browser version is replaced by a fresh "enabled" one.
++  yatesium::BeaconFile beacon;
++  const yatesium::BrowserBeaconResult result =
++      yatesium::UpdateBeaconFromBrowser(&beacon, CHROME_VERSION_STRING);
++
++  // No point in trying to continue if the beacon could not be opened.
++  if (!result.opened) {
+     return;
++  }
+ 
+   // Record the results of the last blocklist setup.
+-  DWORD blocklist_state = blocklist::BLOCKLIST_STATE_MAX;
+-  blocklist_registry_key.ReadValueDW(blocklist::kBeaconState, &blocklist_state);
+-
+-  if (blocklist_state == blocklist::BLOCKLIST_ENABLED) {
+-    // The blocklist setup didn't crash, so we report if it was enabled or not.
+-    if (IsThirdPartyInitialized()) {
+-      RecordBlocklistSetupEvent(BLOCKLIST_SETUP_RAN_SUCCESSFULLY);
+-    } else {
+-      // The only way for the blocklist to be enabled, but not fully
+-      // initialized is if the thunk setup failed. See blocklist.cc
+-      // for more details.
+-      RecordBlocklistSetupEvent(BLOCKLIST_THUNK_SETUP_FAILED);
+-    }
++  if (result.had_record) {
++    if (result.found_state == yatesium::kBeaconEnabled) {
++      // The blocklist setup didn't crash, so we report if it was enabled or
++      // not.
++      if (IsThirdPartyInitialized()) {
++        RecordBlocklistSetupEvent(BLOCKLIST_SETUP_RAN_SUCCESSFULLY);
++      } else {
++        // The only way for the blocklist to be enabled, but not fully
++        // initialized is if the thunk setup failed. See blocklist.cc
++        // for more details.
++        RecordBlocklistSetupEvent(BLOCKLIST_THUNK_SETUP_FAILED);
++      }
+ 
+-    // Regardless of if the blocklist was fully enabled or not, report how many
+-    // times we had to try to set it up.
+-    DWORD attempt_count = 0;
+-    blocklist_registry_key.ReadValueDW(blocklist::kBeaconAttemptCount,
+-                                       &attempt_count);
+-    base::UmaHistogramCounts100("ChromeElf.Beacon.RetryAttemptsBeforeSuccess",
+-                                attempt_count);
+-  } else if (blocklist_state == blocklist::BLOCKLIST_SETUP_FAILED) {
+-    // We can set the state to disabled without checking that the maximum number
+-    // of attempts was exceeded because blocklist.cc has already done this.
+-    RecordBlocklistSetupEvent(BLOCKLIST_SETUP_FAILED);
+-    blocklist_registry_key.WriteValue(blocklist::kBeaconState,
+-                                      blocklist::BLOCKLIST_DISABLED);
+-  } else if (blocklist_state == blocklist::BLOCKLIST_DISABLED) {
+-    RecordBlocklistSetupEvent(BLOCKLIST_SETUP_DISABLED);
++      // Regardless of if the blocklist was fully enabled or not, report how
++      // many times we had to try to set it up.
++      base::UmaHistogramCounts100(
++          "ChromeElf.Beacon.RetryAttemptsBeforeSuccess",
++          static_cast<int>(result.found_failed_count));
++    } else if (result.found_state == yatesium::kBeaconSetupFailed) {
++      RecordBlocklistSetupEvent(BLOCKLIST_SETUP_FAILED);
++    } else if (result.found_state == yatesium::kBeaconDisabled) {
++      RecordBlocklistSetupEvent(BLOCKLIST_SETUP_DISABLED);
++    }
+   }
+ 
+-  // Find the last recorded blocklist version.
+-  std::wstring blocklist_version;
+-  blocklist_registry_key.ReadValue(blocklist::kBeaconVersion,
+-                                   &blocklist_version);
+-
+-  if (blocklist_version != TEXT(CHROME_VERSION_STRING)) {
+-    // The blocklist hasn't been enabled for this version yet, so enable it
+-    // and reset the failure count to zero.
+-    LONG set_version = blocklist_registry_key.WriteValue(
+-        blocklist::kBeaconVersion,
+-        TEXT(CHROME_VERSION_STRING));
+-
+-    LONG set_state = blocklist_registry_key.WriteValue(
+-        blocklist::kBeaconState,
+-        blocklist::BLOCKLIST_ENABLED);
+-
+-    blocklist_registry_key.WriteValue(blocklist::kBeaconAttemptCount,
+-                                      static_cast<DWORD>(0));
+-
+-    // Only report the blocklist as getting setup when both registry writes
+-    // succeed, since otherwise the blocklist wasn't properly setup.
+-    if (set_version == ERROR_SUCCESS && set_state == ERROR_SUCCESS)
+-      RecordBlocklistSetupEvent(BLOCKLIST_SETUP_ENABLED);
++  // Only report the blocklist as getting setup when the beacon was written.
++  if (result.enabled_for_version) {
++    RecordBlocklistSetupEvent(BLOCKLIST_SETUP_ENABLED);
+   }
+ }
+diff --git a/chrome/chrome_elf/BUILD.gn b/chrome/chrome_elf/BUILD.gn
+index a01123d0..49b9d112 100644
+--- a/chrome/chrome_elf/BUILD.gn
++++ b/chrome/chrome_elf/BUILD.gn
+@@ -92,6 +92,13 @@ source_set("constants") {
+     "blocklist_constants.h",
+     "chrome_elf_constants.cc",
+     "chrome_elf_constants.h",
++
++    # Yatesium: start-up values kept in Data\Startup instead of the registry.
++    # Used by yatesium_elf.dll and by the browser.
++    "yatesium_beacon_state.cc",
++    "yatesium_beacon_state.h",
++    "yatesium_startup_files.cc",
++    "yatesium_startup_files.h",
+   ]
+ }
+ 
+diff --git a/chrome/chrome_elf/chrome_elf_security.cc b/chrome/chrome_elf/chrome_elf_security.cc
+index 7c7ff0fd..cde31560 100644
+--- a/chrome/chrome_elf/chrome_elf_security.cc
++++ b/chrome/chrome_elf/chrome_elf_security.cc
+@@ -19,6 +19,7 @@
+ #include "base/win/current_module.h"
+ #include "chrome/chrome_elf/chrome_elf_constants.h"
+ #include "chrome/chrome_elf/nt_registry/nt_registry.h"
++#include "chrome/chrome_elf/yatesium_startup_files.h"
+ #include "chrome/install_static/install_util.h"
+ 
+ namespace elf_security {
+@@ -85,27 +86,16 @@ class ExtensionPointDisableSet {
+ void EarlyBrowserSecurity() {
+   // This function is called from within DllMain.
+   // Don't do anything naughty while we have the loader lock.
+-  NTSTATUS ret_val = STATUS_SUCCESS;
+-  HANDLE handle = INVALID_HANDLE_VALUE;
+-
+-  // Check for kRegBrowserExtensionPointKeyName. We only disable extension
+-  // points when this exists, for devices that have been vetted by our
+-  // heuristic.
+-  if (!nt::OpenRegKey(nt::HKCU,
+-                      install_static::GetRegistryPath()
+-                          .append(elf_sec::kRegBrowserExtensionPointKeyName)
+-                          .c_str(),
+-                      KEY_QUERY_VALUE, &handle, &ret_val)) {
+-#ifdef _DEBUG
+-    // The only failure expected is for the path not existing.
+-    if (ret_val != STATUS_OBJECT_NAME_NOT_FOUND)
+-      assert(false);
+-#endif
++  // Yatesium: Chromium checks for the registry key
++  // kRegBrowserExtensionPointKeyName here. Yatesium keeps the same switch as
++  // an empty file in Data\Startup next to the program. The browser creates
++  // the file once it has checked that this computer can do without extension
++  // points (chrome/browser/win/chrome_elf_init.cc).
++  if (!yatesium::StartupMarkerExists(
++          yatesium::kBlockExtensionPointsFileName)) {
+     return;
+   }
+ 
+-  nt::CloseRegKey(handle);
+-
+   // Disable extension points (legacy hooking) in this process.
+   PROCESS_MITIGATION_EXTENSION_POINT_DISABLE_POLICY policy = {};
+   policy.DisableExtensionPoints = true;
+diff --git a/chrome/chrome_elf/third_party_dlls/beacon.cc b/chrome/chrome_elf/third_party_dlls/beacon.cc
+index d5617acd..ffa48406 100644
+--- a/chrome/chrome_elf/third_party_dlls/beacon.cc
++++ b/chrome/chrome_elf/third_party_dlls/beacon.cc
+@@ -5,95 +5,42 @@
+ #include "chrome/chrome_elf/third_party_dlls/beacon.h"
+ 
+ #include "chrome/chrome_elf/blocklist_constants.h"
+-#include "chrome/chrome_elf/nt_registry/nt_registry.h"
++#include "chrome/chrome_elf/yatesium_beacon_state.h"
++#include "chrome/chrome_elf/yatesium_startup_files.h"
+ #include "chrome/install_static/install_util.h"
+ 
+ namespace third_party_dlls {
+ 
+-bool LeaveSetupBeacon() {
+-  HANDLE key_handle = INVALID_HANDLE_VALUE;
+-
+-  if (!nt::CreateRegKey(nt::HKCU,
+-                        install_static::GetRegistryPath()
+-                            .append(blocklist::kRegistryBeaconKeyName)
+-                            .c_str(),
+-                        KEY_QUERY_VALUE | KEY_SET_VALUE, &key_handle)) {
+-    return false;
+-  }
+-
+-  DWORD blocking_state = blocklist::BLOCKLIST_STATE_MAX;
+-  if (!nt::QueryRegValueDWORD(key_handle, blocklist::kBeaconState,
+-                              &blocking_state) ||
+-      blocking_state == blocklist::BLOCKLIST_DISABLED) {
+-    nt::CloseRegKey(key_handle);
+-    return false;
+-  }
+-
+-  // Handle attempt count.
+-  // Only return true if BL is enabled and succeeded on previous run.
+-  bool success = false;
+-  if (blocking_state == blocklist::BLOCKLIST_ENABLED) {
+-    // If the blocking was successfully initialized on the previous run, reset
+-    // the failure counter. Then update the beacon state.
+-    if (nt::SetRegValueDWORD(key_handle, blocklist::kBeaconAttemptCount,
+-                             static_cast<DWORD>(0))) {
+-      if (nt::SetRegValueDWORD(key_handle, blocklist::kBeaconState,
+-                               blocklist::BLOCKLIST_SETUP_RUNNING))
+-        success = true;
+-    }
+-  } else {
+-    // Some part of the blocking setup failed last time. If this has occurred
+-    // blocklist::kBeaconMaxAttempts times in a row, we switch the state to
+-    // failed and skip setting up the blocking.
+-    DWORD attempt_count = 0;
+-
+-    nt::QueryRegValueDWORD(key_handle, blocklist::kBeaconAttemptCount,
+-                           &attempt_count);
+-    ++attempt_count;
+-    nt::SetRegValueDWORD(key_handle, blocklist::kBeaconAttemptCount,
+-                         attempt_count);
+-
+-    if (attempt_count >= blocklist::kBeaconMaxAttempts) {
+-      blocking_state = blocklist::BLOCKLIST_SETUP_FAILED;
+-      nt::SetRegValueDWORD(key_handle, blocklist::kBeaconState, blocking_state);
+-    }
+-  }
++// Yatesium: the beacon is a file in Data\Startup next to the program, not a
++// registry key. The rules are the same as Chromium's and are in
++// yatesium_beacon_state.cc, where they can be tested without Windows.
++
++static_assert(static_cast<int>(yatesium::kBeaconDisabled) ==
++                  static_cast<int>(blocklist::BLOCKLIST_DISABLED) &&
++              static_cast<int>(yatesium::kBeaconEnabled) ==
++                  static_cast<int>(blocklist::BLOCKLIST_ENABLED) &&
++              static_cast<int>(yatesium::kBeaconSetupRunning) ==
++                  static_cast<int>(blocklist::BLOCKLIST_SETUP_RUNNING) &&
++              static_cast<int>(yatesium::kBeaconSetupFailed) ==
++                  static_cast<int>(blocklist::BLOCKLIST_SETUP_FAILED) &&
++              static_cast<int>(yatesium::kBeaconStateCount) ==
++                  static_cast<int>(blocklist::BLOCKLIST_STATE_MAX),
++              "The beacon states must match blocklist_constants.h");
+ 
+-  nt::CloseRegKey(key_handle);
+-  return success;
++bool LeaveSetupBeacon() {
++  yatesium::BeaconFile beacon;
++  return yatesium::LeaveSetupBeacon(&beacon);
+ }
+ 
+ bool ResetBeacon() {
+-  HANDLE key_handle = INVALID_HANDLE_VALUE;
+-
+-  if (!nt::CreateRegKey(nt::HKCU,
+-                        install_static::GetRegistryPath()
+-                            .append(blocklist::kRegistryBeaconKeyName)
+-                            .c_str(),
+-                        KEY_QUERY_VALUE | KEY_SET_VALUE, &key_handle)) {
+-    return false;
+-  }
+-
+-  DWORD blocking_state = blocklist::BLOCKLIST_STATE_MAX;
+-  if (!nt::QueryRegValueDWORD(key_handle, blocklist::kBeaconState,
+-                              &blocking_state)) {
+-    nt::CloseRegKey(key_handle);
+-    return false;
+-  }
+-
+-  // Reaching this point with the setup running state means the setup did not
+-  // crash, so we reset to enabled.  Any other state indicates that setup was
+-  // skipped; in that case we leave the state alone for later recording.
+-  if (blocking_state == blocklist::BLOCKLIST_SETUP_RUNNING) {
+-    if (!nt::SetRegValueDWORD(key_handle, blocklist::kBeaconState,
+-                              blocklist::BLOCKLIST_ENABLED)) {
+-      nt::CloseRegKey(key_handle);
+-      return false;
+-    }
++  // Chromium calls this in every process. Only the browser process leaves a
++  // beacon, so only it has one to reset. Other processes would only open the
++  // file, find nothing to do, and get in each other's way.
++  if (!install_static::IsBrowserProcess()) {
++    return true;
+   }
+-
+-  nt::CloseRegKey(key_handle);
+-  return true;
++  yatesium::BeaconFile beacon;
++  return yatesium::ResetBeacon(&beacon);
+ }
+ 
+ }  // namespace third_party_dlls
+diff --git a/chrome/chrome_elf/third_party_dlls/beacon.h b/chrome/chrome_elf/third_party_dlls/beacon.h
+index b54721b2..42f41a39 100644
+--- a/chrome/chrome_elf/third_party_dlls/beacon.h
++++ b/chrome/chrome_elf/third_party_dlls/beacon.h
+@@ -7,6 +7,9 @@
+ 
+ namespace third_party_dlls {
+ 
++// Yatesium: the beacon is the file Data\Startup\beacon.txt next to the
++// program, not a registry key. See chrome/chrome_elf/yatesium_beacon_state.h.
++//
+ // Attempts to leave a beacon in the current user's registry hive. If the beacon
+ // doesn't say it is enabled or there are any other errors when creating the
+ // beacon, returns false. Otherwise returns true. The intent of the beacon is to
+diff --git a/chrome/chrome_elf/third_party_dlls/main.cc b/chrome/chrome_elf/third_party_dlls/main.cc
+index 9ee0429a..5dc1aabf 100644
+--- a/chrome/chrome_elf/third_party_dlls/main.cc
++++ b/chrome/chrome_elf/third_party_dlls/main.cc
+@@ -30,58 +30,18 @@ bool g_third_party_initialized = false;
+ // Private functions
+ //------------------------------------------------------------------------------
+ 
++// Yatesium: Chromium keeps these status codes in the registry, under
++// HKCU\Software\<product>\ThirdParty, for its usage statistics. Yatesium
++// sends no statistics and nothing else reads the codes, so they are not
++// stored anywhere.
++
+ // Clear all status codes.
+ bool ResetStatusCodes() {
+-  HANDLE key_handle = nullptr;
+-
+-  // If the ThirdParty registry key does not exist, it will be created now.
+-  if (!nt::CreateRegKey(nt::HKCU,
+-                        install_static::GetRegistryPath()
+-                            .append(kThirdPartyRegKeyName)
+-                            .c_str(),
+-                        KEY_WRITE, &key_handle)) {
+-    return false;
+-  }
+-
+-  bool success = nt::SetRegKeyValue(key_handle, kStatusCodesRegValue,
+-                                    REG_BINARY, nullptr, 0);
+-  nt::CloseRegKey(key_handle);
+-
+-  return success;
++  return true;
+ }
+ 
+ // Store a status code for later consumption.
+-void AddStatusCode(ThirdPartyStatus code) {
+-  HANDLE key_handle = nullptr;
+-
+-  if (!nt::CreateRegKey(nt::HKCU,
+-                        install_static::GetRegistryPath()
+-                            .append(kThirdPartyRegKeyName)
+-                            .c_str(),
+-                        KEY_WRITE | KEY_READ, &key_handle)) {
+-    return;
+-  }
+-
+-  std::vector<BYTE> value_bytes;
+-  ULONG value_type = REG_NONE;
+-  // Query for the existing value and sanity check any existing content.
+-  // Note: If non-existent, or corrupt, carry on and overwrite.
+-  if (!nt::QueryRegKeyValue(key_handle, kStatusCodesRegValue, &value_type,
+-                            &value_bytes) ||
+-      value_type != REG_BINARY) {
+-    value_bytes.clear();
+-  }
+-
+-  AddStatusCodeToBuffer(code, &value_bytes);
+-
+-  assert(value_bytes.size() < std::numeric_limits<DWORD>::max());
+-  nt::SetRegKeyValue(key_handle, kStatusCodesRegValue, REG_BINARY,
+-                     value_bytes.data(),
+-                     static_cast<DWORD>(value_bytes.size()));
+-  nt::CloseRegKey(key_handle);
+-
+-  return;
+-}
++void AddStatusCode(ThirdPartyStatus /*code*/) {}
+ 
+ }  // namespace
+ 
+diff --git a/chrome/chrome_elf/third_party_dlls/packed_list_file.cc b/chrome/chrome_elf/third_party_dlls/packed_list_file.cc
+index 749ec78e..bc9f0e8c 100644
+--- a/chrome/chrome_elf/third_party_dlls/packed_list_file.cc
++++ b/chrome/chrome_elf/third_party_dlls/packed_list_file.cc
+@@ -108,21 +108,11 @@ ThirdPartyStatus ReadInArray(HANDLE file,
+ //
+ // - Returns false if the value is not found, is not a REG_SZ, or is empty.
+ bool GetFilePathFromRegistry(std::wstring* file_path) {
++  // Yatesium: the list file is written by a part of Google Chrome that is not
++  // in Yatesium, so there is never a path to find. The registry is not opened
++  // (opening it would also create the key).
+   file_path->clear();
+-  HANDLE key_handle = nullptr;
+-
+-  if (!nt::CreateRegKey(nt::HKCU,
+-                        install_static::GetRegistryPath()
+-                            .append(kThirdPartyRegKeyName)
+-                            .c_str(),
+-                        KEY_QUERY_VALUE, &key_handle)) {
+-    return false;
+-  }
+-
+-  bool found = nt::QueryRegValueSZ(key_handle, kBlFilePathRegValue, file_path);
+-  nt::CloseRegKey(key_handle);
+-
+-  return found && !file_path->empty();
++  return false;
+ }
+ 
+ // Open a packed data file.
+diff --git a/chrome/chrome_elf/yatesium_beacon_state.cc b/chrome/chrome_elf/yatesium_beacon_state.cc
+new file mode 100644
+index 00000000..bedc384b
+--- /dev/null
++++ b/chrome/chrome_elf/yatesium_beacon_state.cc
+@@ -0,0 +1,309 @@
++// Yatesium: the start-up beacon of the third-party DLL blocker, kept in a
++// file. See yatesium_beacon_state.h.
++
++#include "chrome/chrome_elf/yatesium_beacon_state.h"
++
++#include <limits>
++
++namespace yatesium {
++
++namespace {
++
++constexpr std::string_view kMagicLine = "YatesiumBeacon 1";
++constexpr std::string_view kStateKey = "state=";
++constexpr std::string_view kFailedCountKey = "failed_count=";
++constexpr std::string_view kVersionKey = "version=";
++constexpr std::string_view kCheckKey = "check=";
++constexpr std::string_view kHexDigits = "0123456789abcdef";
++
++// FNV-1a, 32 bits.
++uint32_t Checksum(std::string_view bytes) {
++  uint32_t hash = 2166136261u;
++  for (const char c : bytes) {
++    hash ^= static_cast<uint8_t>(c);
++    hash *= 16777619u;
++  }
++  return hash;
++}
++
++std::string ToHex(uint32_t value) {
++  std::string text(8, '0');
++  for (size_t i = 0; i < text.size(); ++i) {
++    text.at(text.size() - 1 - i) = kHexDigits.at(value & 0xF);
++    value >>= 4;
++  }
++  return text;
++}
++
++std::string ToDecimal(uint32_t value) {
++  std::string text;
++  do {
++    text.insert(text.begin(), static_cast<char>('0' + value % 10));
++    value /= 10;
++  } while (value != 0);
++  return text;
++}
++
++// Reads a number written by ToDecimal(): digits only, no sign, no spaces, no
++// leading zeros, and not more than 32 bits.
++bool ParseDecimal(std::string_view text, uint32_t* value) {
++  if (text.empty() || text.size() > 10) {
++    return false;
++  }
++  if (text.size() > 1 && text.front() == '0') {
++    return false;
++  }
++  uint64_t result = 0;
++  for (const char c : text) {
++    if (c < '0' || c > '9') {
++      return false;
++    }
++    result = result * 10 + static_cast<uint64_t>(c - '0');
++  }
++  if (result > std::numeric_limits<uint32_t>::max()) {
++    return false;
++  }
++  *value = static_cast<uint32_t>(result);
++  return true;
++}
++
++bool IsVersionCharacter(char c) {
++  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
++         (c >= 'A' && c <= 'Z') || c == '.' || c == '_' || c == '-';
++}
++
++bool IsStorableVersion(std::string_view version) {
++  if (version.size() > kBeaconMaxVersionLength) {
++    return false;
++  }
++  for (const char c : version) {
++    if (!IsVersionCharacter(c)) {
++      return false;
++    }
++  }
++  return true;
++}
++
++// Takes the next line off the front of `rest`. A line ends with '\n'. Returns
++// false if there is no complete line.
++bool TakeLine(std::string_view* rest, std::string_view* line) {
++  const size_t end = rest->find('\n');
++  if (end == std::string_view::npos) {
++    return false;
++  }
++  *line = rest->substr(0, end);
++  rest->remove_prefix(end + 1);
++  return true;
++}
++
++// Takes the next line, which must start with `key`, and gives what follows.
++bool TakeValue(std::string_view* rest,
++               std::string_view key,
++               std::string_view* value) {
++  std::string_view line;
++  if (!TakeLine(rest, &line) || line.substr(0, key.size()) != key) {
++    return false;
++  }
++  *value = line.substr(key.size());
++  return true;
++}
++
++// Opens the beacon and reads its record. Returns false if the beacon cannot
++// be opened; `opened` says which. With `opened` true and the result false,
++// the beacon is open but holds no readable record.
++bool BeginAndRead(BeaconStorage* storage, bool* opened, BeaconRecord* record) {
++  *opened = storage->Begin();
++  if (!*opened) {
++    return false;
++  }
++  std::string bytes;
++  return storage->Read(&bytes) && ParseBeacon(bytes, record);
++}
++
++// Writes `record`. False if it cannot be stored or writing fails.
++bool WriteRecord(BeaconStorage* storage, const BeaconRecord& record) {
++  const std::string bytes = SerializeBeacon(record);
++  return !bytes.empty() && storage->Write(bytes);
++}
++
++}  // namespace
++
++BeaconRecord::BeaconRecord() = default;
++BeaconRecord::BeaconRecord(const BeaconRecord&) = default;
++BeaconRecord& BeaconRecord::operator=(const BeaconRecord&) = default;
++BeaconRecord::~BeaconRecord() = default;
++
++OldBeaconValues::OldBeaconValues() = default;
++OldBeaconValues::OldBeaconValues(const OldBeaconValues&) = default;
++OldBeaconValues& OldBeaconValues::operator=(const OldBeaconValues&) = default;
++OldBeaconValues::~OldBeaconValues() = default;
++
++std::string SerializeBeacon(const BeaconRecord& record) {
++  if (record.state >= kBeaconStateCount ||
++      !IsStorableVersion(record.version)) {
++    return std::string();
++  }
++  std::string text;
++  text.append(kMagicLine).append("\n");
++  text.append(kStateKey).append(ToDecimal(record.state)).append("\n");
++  text.append(kFailedCountKey)
++      .append(ToDecimal(record.failed_count))
++      .append("\n");
++  text.append(kVersionKey).append(record.version).append("\n");
++  const uint32_t check = Checksum(text);
++  text.append(kCheckKey).append(ToHex(check)).append("\n");
++  return text;
++}
++
++bool ParseBeacon(std::string_view bytes, BeaconRecord* record) {
++  if (bytes.empty() || bytes.size() > kBeaconMaxFileSize) {
++    return false;
++  }
++  std::string_view rest = bytes;
++  std::string_view line;
++  if (!TakeLine(&rest, &line) || line != kMagicLine) {
++    return false;
++  }
++
++  std::string_view state_text;
++  std::string_view failed_count_text;
++  std::string_view version_text;
++  if (!TakeValue(&rest, kStateKey, &state_text) ||
++      !TakeValue(&rest, kFailedCountKey, &failed_count_text) ||
++      !TakeValue(&rest, kVersionKey, &version_text)) {
++    return false;
++  }
++  // The checksum covers everything before the "check" line.
++  const std::string_view covered = bytes.substr(0, bytes.size() - rest.size());
++
++  std::string_view check_text;
++  if (!TakeValue(&rest, kCheckKey, &check_text) || !rest.empty()) {
++    return false;
++  }
++  if (check_text != ToHex(Checksum(covered))) {
++    return false;
++  }
++
++  BeaconRecord parsed;
++  if (!ParseDecimal(state_text, &parsed.state) ||
++      parsed.state >= kBeaconStateCount ||
++      !ParseDecimal(failed_count_text, &parsed.failed_count) ||
++      !IsStorableVersion(version_text)) {
++    return false;
++  }
++  parsed.version = std::string(version_text);
++  *record = parsed;
++  return true;
++}
++
++bool LeaveSetupBeacon(BeaconStorage* storage) {
++  bool opened = false;
++  BeaconRecord record;
++  if (!BeginAndRead(storage, &opened, &record)) {
++    if (opened) {
++      storage->End();
++    }
++    return false;
++  }
++  if (record.state == kBeaconDisabled) {
++    storage->End();
++    return false;
++  }
++
++  bool blocker_may_run = false;
++  if (record.state == kBeaconEnabled) {
++    // The last start went well. Leave the mark that this one is under way.
++    record.failed_count = 0;
++    record.state = kBeaconSetupRunning;
++    blocker_may_run = WriteRecord(storage, record);
++  } else {
++    // The last start did not get through.
++    if (record.failed_count < std::numeric_limits<uint32_t>::max()) {
++      ++record.failed_count;
++    }
++    if (record.failed_count >= kBeaconMaxAttempts) {
++      record.state = kBeaconSetupFailed;
++    }
++    WriteRecord(storage, record);
++  }
++  storage->End();
++  return blocker_may_run;
++}
++
++bool ResetBeacon(BeaconStorage* storage) {
++  bool opened = false;
++  BeaconRecord record;
++  if (!BeginAndRead(storage, &opened, &record)) {
++    if (opened) {
++      storage->End();
++    }
++    return false;
++  }
++  bool ok = true;
++  if (record.state == kBeaconSetupRunning) {
++    // This start got through.
++    record.state = kBeaconEnabled;
++    ok = WriteRecord(storage, record);
++  }
++  storage->End();
++  return ok;
++}
++
++BrowserBeaconResult UpdateBeaconFromBrowser(BeaconStorage* storage,
++                                            std::string_view current_version) {
++  BrowserBeaconResult result;
++  BeaconRecord record;
++  result.had_record = BeginAndRead(storage, &result.opened, &record);
++  if (!result.opened) {
++    return result;
++  }
++
++  bool changed = false;
++  if (result.had_record) {
++    result.found_state = record.state;
++    result.found_failed_count = record.failed_count;
++    if (record.state == kBeaconSetupFailed) {
++      record.state = kBeaconDisabled;
++      changed = true;
++    }
++  }
++  if (!result.had_record || record.version != current_version) {
++    record.version = std::string(current_version);
++    record.state = kBeaconEnabled;
++    record.failed_count = 0;
++    changed = true;
++    result.enabled_for_version = true;
++  }
++  if (changed && !WriteRecord(storage, record)) {
++    result.write_failed = true;
++    result.enabled_for_version = false;
++  }
++  storage->End();
++  return result;
++}
++
++bool ImportOldBeacon(BeaconStorage* storage,
++                     const OldBeaconValues& old_values) {
++  bool opened = false;
++  BeaconRecord existing;
++  const bool has_record = BeginAndRead(storage, &opened, &existing);
++  if (!opened) {
++    return false;
++  }
++  bool written = false;
++  if (!has_record && old_values.has_state &&
++      old_values.state < kBeaconStateCount) {
++    BeaconRecord record;
++    record.state = old_values.state;
++    record.failed_count =
++        old_values.has_failed_count ? old_values.failed_count : 0;
++    if (IsStorableVersion(old_values.version)) {
++      record.version = old_values.version;
++    }
++    written = WriteRecord(storage, record);
++  }
++  storage->End();
++  return written;
++}
++
++}  // namespace yatesium
+diff --git a/chrome/chrome_elf/yatesium_beacon_state.h b/chrome/chrome_elf/yatesium_beacon_state.h
+new file mode 100644
+index 00000000..ff0132e2
+--- /dev/null
++++ b/chrome/chrome_elf/yatesium_beacon_state.h
+@@ -0,0 +1,176 @@
++// Yatesium: the start-up beacon of the third-party DLL blocker, kept in a
++// file instead of the registry.
++//
++// Chromium keeps the beacon in HKCU\Software\<product>\BLBeacon. Yatesium is
++// portable, so the same three values live in Data\Startup\beacon.txt next to
++// the program. This file holds the rules for the beacon and the format of the
++// file. It uses only the standard library, so that it can be compiled and
++// tested without Windows (see tests/ in the Yatesium repository). The Windows
++// file access is in yatesium_startup_files.h.
++//
++// What the beacon is for: the blocker is switched on very early in the
++// browser process. If it ever breaks start-up, the browser must still be able
++// to start. So the blocker is switched on only when the beacon says the last
++// start with it went well, and a start that does not get through leaves a
++// mark that the next start can see.
++//
++// The file is text:
++//
++//   YatesiumBeacon 1
++//   state=1
++//   failed_count=0
++//   version=159.0.8154.34
++//   check=1a2b3c4d
++//
++// "check" is a checksum of the lines above it. A file that is cut short,
++// overwritten in part or edited by hand does not pass it, and a file that
++// does not pass is treated as if there were no beacon: the blocker stays off
++// for that start and the browser writes a fresh beacon.
++
++#ifndef CHROME_CHROME_ELF_YATESIUM_BEACON_STATE_H_
++#define CHROME_CHROME_ELF_YATESIUM_BEACON_STATE_H_
++
++#include <stdint.h>
++
++#include <string>
++#include <string_view>
++
++namespace yatesium {
++
++// The values are the same as blocklist::BlocklistState in
++// blocklist_constants.h, which is what the registry beacon stored.
++enum BeaconState : uint32_t {
++  // The blocker is off until the browser version changes.
++  kBeaconDisabled = 0,
++  // The last start with the blocker went well. The next start may use it.
++  kBeaconEnabled = 1,
++  // A start with the blocker is under way. Seen at start-up, it means the
++  // last start did not get through.
++  kBeaconSetupRunning = 2,
++  // Too many starts in a row did not get through.
++  kBeaconSetupFailed = 3,
++  // Not a state. One more than the highest state.
++  kBeaconStateCount = 4,
++};
++
++// After this many starts in a row that did not get through, the state becomes
++// kBeaconSetupFailed. The same number as blocklist::kBeaconMaxAttempts.
++inline constexpr uint32_t kBeaconMaxAttempts = 2;
++
++// A beacon file may not be larger than this.
++inline constexpr size_t kBeaconMaxFileSize = 256;
++
++// The version may not be longer than this.
++inline constexpr size_t kBeaconMaxVersionLength = 64;
++
++struct BeaconRecord {
++  BeaconRecord();
++  BeaconRecord(const BeaconRecord&);
++  BeaconRecord& operator=(const BeaconRecord&);
++  ~BeaconRecord();
++
++  uint32_t state = kBeaconDisabled;
++  // Starts in a row that did not get through.
++  uint32_t failed_count = 0;
++  // The browser version the state belongs to. Letters, digits, '.', '_' and
++  // '-' only. May be empty.
++  std::string version;
++};
++
++// Where the beacon is kept. The Windows implementation is a file that is
++// opened for this process alone between Begin() and End().
++class BeaconStorage {
++ public:
++  virtual ~BeaconStorage() = default;
++
++  // Opens the beacon, creating an empty one if there is none. Returns false
++  // if it cannot be opened, for example because another process has it open
++  // or the folder cannot be written. After false, nothing else may be called.
++  virtual bool Begin() = 0;
++
++  // Reads the whole content. An empty beacon gives an empty string and true.
++  // Returns false if reading fails.
++  virtual bool Read(std::string* bytes) = 0;
++
++  // Replaces the whole content. Returns false if writing fails; the content
++  // is then unknown.
++  virtual bool Write(const std::string& bytes) = 0;
++
++  // Closes the beacon. Must be called once after a successful Begin().
++  virtual void End() = 0;
++};
++
++// The text of the beacon file for `record`. Empty if the record cannot be
++// stored: a state that is not a state, or a version with other characters or
++// more than kBeaconMaxVersionLength of them.
++std::string SerializeBeacon(const BeaconRecord& record);
++
++// Reads the text of a beacon file. Returns false, and leaves `record` alone,
++// unless the text is exactly what SerializeBeacon() writes.
++bool ParseBeacon(std::string_view bytes, BeaconRecord* record);
++
++// Called at the very start of the browser process. Returns true if the
++// blocker may be switched on for this start.
++//
++// - No beacon, an unreadable one, or the state kBeaconDisabled: false. Nothing
++//   is written.
++// - kBeaconEnabled: the state becomes kBeaconSetupRunning and the count 0.
++//   True only if that was written. If writing fails the blocker stays off,
++//   because a start that then broke would leave no mark.
++// - Any other state: the last start did not get through. The count goes up,
++//   and at kBeaconMaxAttempts the state becomes kBeaconSetupFailed. False.
++bool LeaveSetupBeacon(BeaconStorage* storage);
++
++// Called when the browser process has got as far as its main function.
++// kBeaconSetupRunning becomes kBeaconEnabled; other states stay. Returns
++// false if there is no readable beacon or the change could not be written.
++bool ResetBeacon(BeaconStorage* storage);
++
++struct BrowserBeaconResult {
++  // False if the beacon could not be opened. Nothing was done.
++  bool opened = false;
++  // True if a readable beacon was found.
++  bool had_record = false;
++  // The state and count that were found. Only if had_record.
++  uint32_t found_state = kBeaconStateCount;
++  uint32_t found_failed_count = 0;
++  // True if a fresh beacon with kBeaconEnabled was written for this version.
++  bool enabled_for_version = false;
++  // True if something had to be written and writing failed.
++  bool write_failed = false;
++};
++
++// Called by the browser once it is running, with its own version.
++//
++// - kBeaconSetupFailed becomes kBeaconDisabled.
++// - If there is no readable beacon, or it is for another version, a fresh one
++//   is written: kBeaconEnabled, count 0, this version. This is what switches
++//   the blocker on for the next start, and what gives a new browser version a
++//   new chance after the blocker was disabled.
++BrowserBeaconResult UpdateBeaconFromBrowser(BeaconStorage* storage,
++                                            std::string_view current_version);
++
++// The values of the old registry beacon, for the one-time move to the file.
++struct OldBeaconValues {
++  OldBeaconValues();
++  OldBeaconValues(const OldBeaconValues&);
++  OldBeaconValues& operator=(const OldBeaconValues&);
++  ~OldBeaconValues();
++
++  bool has_state = false;
++  uint32_t state = 0;
++  bool has_failed_count = false;
++  uint32_t failed_count = 0;
++  std::string version;
++};
++
++// Copies the old registry beacon into the file, so that a blocker that was
++// disabled stays disabled. Does nothing if the file already has a readable
++// beacon, or if the old values have no usable state. An old version with
++// characters the file does not allow is stored as an empty version, which
++// makes the browser start afresh. Returns true if the file was written.
++bool ImportOldBeacon(BeaconStorage* storage, const OldBeaconValues& old_values);
++
++}  // namespace yatesium
++
++#endif  // CHROME_CHROME_ELF_YATESIUM_BEACON_STATE_H_
+diff --git a/chrome/chrome_elf/yatesium_startup_files.cc b/chrome/chrome_elf/yatesium_startup_files.cc
+new file mode 100644
+index 00000000..ee543f09
+--- /dev/null
++++ b/chrome/chrome_elf/yatesium_startup_files.cc
+@@ -0,0 +1,214 @@
++// Yatesium: start-up values kept in files. See yatesium_startup_files.h.
++
++#include "chrome/chrome_elf/yatesium_startup_files.h"
++
++#include <windows.h>
++
++namespace yatesium {
++
++namespace {
++
++// How often, and how long apart, opening the beacon is tried again when
++// another process has it open. A process holds it for well under a
++// millisecond, so this is rarely needed.
++constexpr int kOpenAttempts = 5;
++constexpr DWORD kOpenRetryMilliseconds = 10;
++
++// The folder the program file is in, without a backslash at the end. Empty on
++// failure.
++std::wstring ProgramFolder() {
++  std::wstring path(MAX_PATH, L'\0');
++  for (;;) {
++    const DWORD length = ::GetModuleFileNameW(nullptr, path.data(),
++                                              static_cast<DWORD>(path.size()));
++    if (length == 0) {
++      return std::wstring();
++    }
++    if (length < path.size()) {
++      path.resize(length);
++      break;
++    }
++    if (path.size() >= 32768) {
++      return std::wstring();
++    }
++    path.resize(path.size() * 2);
++  }
++  const size_t last_separator = path.find_last_of(L"\\/");
++  if (last_separator == std::wstring::npos) {
++    return std::wstring();
++  }
++  path.resize(last_separator);
++  return path;
++}
++
++// Makes one folder. True if it exists afterwards.
++bool EnsureFolder(const std::wstring& path) {
++  if (::CreateDirectoryW(path.c_str(), nullptr)) {
++    return true;
++  }
++  return ::GetLastError() == ERROR_ALREADY_EXISTS;
++}
++
++}  // namespace
++
++const wchar_t kBeaconFileName[] = L"beacon.txt";
++const wchar_t kBlockExtensionPointsFileName[] = L"block-extension-points";
++
++std::wstring StartupFilePath(const wchar_t* name, bool create_folder) {
++  std::wstring path = ProgramFolder();
++  if (path.empty()) {
++    return std::wstring();
++  }
++  path.append(L"\\Data");
++  if (create_folder && !EnsureFolder(path)) {
++    return std::wstring();
++  }
++  path.append(L"\\Startup");
++  if (create_folder && !EnsureFolder(path)) {
++    return std::wstring();
++  }
++  path.append(L"\\").append(name);
++  return path;
++}
++
++bool StartupMarkerExists(const wchar_t* name) {
++  const std::wstring path = StartupFilePath(name, /*create_folder=*/false);
++  if (path.empty()) {
++    return false;
++  }
++  const DWORD attributes = ::GetFileAttributesW(path.c_str());
++  return attributes != INVALID_FILE_ATTRIBUTES &&
++         (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
++}
++
++bool SetStartupMarker(const wchar_t* name, bool present) {
++  if (!present) {
++    return DeleteStartupFile(name);
++  }
++  const std::wstring path = StartupFilePath(name, /*create_folder=*/true);
++  if (path.empty()) {
++    return false;
++  }
++  const HANDLE file = ::CreateFileW(
++      path.c_str(), GENERIC_WRITE,
++      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
++      OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++  if (file == INVALID_HANDLE_VALUE) {
++    return false;
++  }
++  ::CloseHandle(file);
++  return true;
++}
++
++bool DeleteStartupFile(const wchar_t* name) {
++  const std::wstring path = StartupFilePath(name, /*create_folder=*/false);
++  if (path.empty()) {
++    return false;
++  }
++  if (::DeleteFileW(path.c_str())) {
++    return true;
++  }
++  const DWORD error = ::GetLastError();
++  return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
++}
++
++BeaconFile::BeaconFile() = default;
++
++BeaconFile::~BeaconFile() {
++  if (file_) {
++    End();
++  }
++}
++
++bool BeaconFile::Begin() {
++  if (file_) {
++    return false;
++  }
++  const std::wstring path =
++      StartupFilePath(kBeaconFileName, /*create_folder=*/true);
++  if (path.empty()) {
++    return false;
++  }
++  for (int attempt = 0; attempt < kOpenAttempts; ++attempt) {
++    if (attempt != 0) {
++      ::Sleep(kOpenRetryMilliseconds);
++    }
++    // Others may read the file but not write it. Every Yatesium process opens
++    // it for writing, so a second one that starts at the same moment waits or
++    // gives up, and never sees a half-written file. A virus scanner or the
++    // search indexer that has the file open for reading is not in the way.
++    const HANDLE file = ::CreateFileW(
++        path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr,
++        OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++    if (file != INVALID_HANDLE_VALUE) {
++      file_ = file;
++      return true;
++    }
++    if (::GetLastError() != ERROR_SHARING_VIOLATION) {
++      return false;
++    }
++  }
++  return false;
++}
++
++bool BeaconFile::Read(std::string* bytes) {
++  bytes->clear();
++  if (!file_) {
++    return false;
++  }
++  LARGE_INTEGER start = {};
++  if (!::SetFilePointerEx(file_, start, nullptr, FILE_BEGIN)) {
++    return false;
++  }
++  // One byte more than a beacon may have, so that a file that is too large
++  // is seen as too large and not as a beacon followed by something else.
++  std::string buffer(kBeaconMaxFileSize + 1, '\0');
++  size_t total = 0;
++  while (total < buffer.size()) {
++    DWORD got = 0;
++    if (!::ReadFile(file_, &buffer[total],
++                    static_cast<DWORD>(buffer.size() - total), &got,
++                    nullptr)) {
++      return false;
++    }
++    if (got == 0) {
++      break;
++    }
++    total += got;
++  }
++  buffer.resize(total);
++  *bytes = buffer;
++  return true;
++}
++
++bool BeaconFile::Write(const std::string& bytes) {
++  if (!file_) {
++    return false;
++  }
++  LARGE_INTEGER start = {};
++  if (!::SetFilePointerEx(file_, start, nullptr, FILE_BEGIN)) {
++    return false;
++  }
++  size_t total = 0;
++  while (total < bytes.size()) {
++    DWORD written = 0;
++    if (!::WriteFile(file_, &bytes[total],
++                     static_cast<DWORD>(bytes.size() - total), &written,
++                     nullptr) ||
++        written == 0) {
++      return false;
++    }
++    total += written;
++  }
++  // Cuts off what is left of a longer beacon.
++  return ::SetEndOfFile(file_) != 0;
++}
++
++void BeaconFile::End() {
++  if (file_) {
++    ::CloseHandle(file_);
++    file_ = nullptr;
++  }
++}
++
++}  // namespace yatesium
+diff --git a/chrome/chrome_elf/yatesium_startup_files.h b/chrome/chrome_elf/yatesium_startup_files.h
+new file mode 100644
+index 00000000..6dc46f17
+--- /dev/null
++++ b/chrome/chrome_elf/yatesium_startup_files.h
+@@ -0,0 +1,73 @@
++// Yatesium: the few values the browser needs at the very start of a process,
++// kept in files in Data\Startup next to the program.
++//
++// Chromium keeps these in the registry under HKCU\Software\<product>. Yatesium
++// is portable, so they live in its own folder:
++//
++//   Data\Startup\beacon.txt               The start-up beacon of the DLL
++//                                         blocker. See yatesium_beacon_state.h.
++//   Data\Startup\block-extension-points   An empty file. While it exists, the
++//                                         browser process does not accept the
++//                                         old kinds of code injection (window
++//                                         hooks, AppInit DLLs and the like).
++//
++// The folder is always the one next to the program, also when another profile
++// folder is given with --user-data-dir. If it cannot be written, for example
++// on read-only media, the beacon cannot be opened and the DLL blocker stays
++// off.
++//
++// This code runs inside DllMain of yatesium_elf.dll, while Windows holds its
++// loader lock. It only uses kernel32 file functions, which are loaded by
++// then, and must stay that way.
++
++#ifndef CHROME_CHROME_ELF_YATESIUM_STARTUP_FILES_H_
++#define CHROME_CHROME_ELF_YATESIUM_STARTUP_FILES_H_
++
++#include <string>
++
++#include "chrome/chrome_elf/yatesium_beacon_state.h"
++
++namespace yatesium {
++
++// File names in Data\Startup.
++extern const wchar_t kBeaconFileName[];
++extern const wchar_t kBlockExtensionPointsFileName[];
++
++// The full path of a file in Data\Startup. With `create_folder`, the folders
++// are made if they are missing. Empty if the path cannot be worked out.
++std::wstring StartupFilePath(const wchar_t* name, bool create_folder);
++
++// True if the empty file `name` exists in Data\Startup.
++bool StartupMarkerExists(const wchar_t* name);
++
++// Creates or removes the empty file `name` in Data\Startup. Returns true if
++// the file is in the wanted state afterwards.
++bool SetStartupMarker(const wchar_t* name, bool present);
++
++// Removes a file in Data\Startup. True if it is gone afterwards.
++bool DeleteStartupFile(const wchar_t* name);
++
++// The beacon file. Between Begin() and End() no other Yatesium process can
++// open it.
++class BeaconFile : public BeaconStorage {
++ public:
++  BeaconFile();
++  BeaconFile(const BeaconFile&) = delete;
++  BeaconFile& operator=(const BeaconFile&) = delete;
++  ~BeaconFile() override;
++
++  // BeaconStorage:
++  bool Begin() override;
++  bool Read(std::string* bytes) override;
++  bool Write(const std::string& bytes) override;
++  void End() override;
++
++ private:
++  // A Windows HANDLE. Kept as void* so that this header does not need
++  // windows.h. Null while the file is closed.
++  void* file_ = nullptr;
++};
++
++}  // namespace yatesium
++
++#endif  // CHROME_CHROME_ELF_YATESIUM_STARTUP_FILES_H_
+diff --git a/chrome/install_static/install_util.cc b/chrome/install_static/install_util.cc
+index a05740ca..466ec687 100644
+--- a/chrome/install_static/install_util.cc
++++ b/chrome/install_static/install_util.cc
+@@ -478,32 +478,17 @@ bool GetCollectStatsConsent() {
+           out_value == 1);
+ }
+ 
++// Yatesium: Chromium keeps "this installation is in the sample that sends
++// statistics" as the value UsageStatsInSample in the registry, under
++// HKCU\Software\<product>. Yatesium never sends statistics or crash reports
++// (see GetCollectStatsConsent() above), so the value has no use and is neither
++// read nor written.
+ bool GetCollectStatsInSample() {
+-  std::wstring registry_path = GetRegistryPath();
+-
+-  DWORD out_value = 0;
+-  if (!nt::QueryRegValueDWORD(nt::HKCU, nt::WOW6432, registry_path.c_str(),
+-                              kRegValueChromeStatsSample, &out_value)) {
+-    // If reading the value failed, treat it as though sampling isn't in effect,
+-    // implicitly meaning this install is in the sample.
+-    return true;
+-  }
+-  return out_value == 1;
++  return true;
+ }
+ 
+-bool SetCollectStatsInSample(bool in_sample) {
+-  std::wstring registry_path = GetRegistryPath();
+-
+-  HANDLE key_handle = INVALID_HANDLE_VALUE;
+-  if (!nt::CreateRegKey(nt::HKCU, registry_path.c_str(),
+-                        KEY_SET_VALUE | KEY_WOW64_32KEY, &key_handle)) {
+-    return false;
+-  }
+-
+-  bool success = nt::SetRegValueDWORD(key_handle, kRegValueChromeStatsSample,
+-                                      in_sample ? 1 : 0);
+-  nt::CloseRegKey(key_handle);
+-  return success;
++bool SetCollectStatsInSample(bool /*in_sample*/) {
++  return true;
+ }
+ 
+ // Appends "[kCompanyPathName\]kProductPathName[install_suffix]" to |path|,
+diff --git a/components/metrics/clean_exit_beacon.cc b/components/metrics/clean_exit_beacon.cc
+index 8cf57163..c0ce10ad 100644
+--- a/components/metrics/clean_exit_beacon.cc
++++ b/components/metrics/clean_exit_beacon.cc
+@@ -360,7 +360,9 @@ void CleanExitBeacon::WriteBeaconValue(bool exited_cleanly,
+ 
+ #if BUILDFLAG(IS_WIN)
+   base::win::RegKey regkey;
+-  if (regkey.Create(HKEY_CURRENT_USER, backup_registry_key_.c_str(),
++  // Yatesium: no key means no copy in the registry.
++  if (!backup_registry_key_.empty() &&
++      regkey.Create(HKEY_CURRENT_USER, backup_registry_key_.c_str(),
+                     KEY_ALL_ACCESS) == ERROR_SUCCESS) {
+     regkey.WriteValue(base::ASCIIToWide(prefs::kStabilityExitedCleanly).c_str(),
+                       exited_cleanly ? 1u : 0u);
+@@ -377,7 +379,9 @@ std::optional<bool> CleanExitBeacon::ExitedCleanly() {
+ #if BUILDFLAG(IS_WIN)
+   base::win::RegKey regkey;
+   DWORD value = 0u;
+-  if (regkey.Open(HKEY_CURRENT_USER, backup_registry_key_.c_str(),
++  // Yatesium: no key means no copy in the registry.
++  if (!backup_registry_key_.empty() &&
++      regkey.Open(HKEY_CURRENT_USER, backup_registry_key_.c_str(),
+                   KEY_ALL_ACCESS) == ERROR_SUCCESS &&
+       regkey.ReadValueDW(
+           base::ASCIIToWide(prefs::kStabilityExitedCleanly).c_str(), &value) ==
+diff --git a/services/preferences/tracked/tracked_persistent_pref_store_factory.cc b/services/preferences/tracked/tracked_persistent_pref_store_factory.cc
+index e1de1d19..2068cca9 100644
+--- a/services/preferences/tracked/tracked_persistent_pref_store_factory.cc
++++ b/services/preferences/tracked/tracked_persistent_pref_store_factory.cc
+@@ -54,6 +54,11 @@ GetExternalVerificationPrefHashStorePair(
+     const prefs::mojom::TrackedPersistentPrefStoreConfiguration& config,
+     scoped_refptr<TempScopedDirCleaner> temp_dir_cleaner) {
+ #if BUILDFLAG(IS_WIN)
++  // Yatesium: no registry path means no copy of the checksums in the
++  // registry, as on the other platforms.
++  if (config.registry_path.empty()) {
++    return std::make_pair(nullptr, nullptr);
++  }
+   return std::make_pair(
+       std::make_unique<PrefHashStoreImpl>(config.registry_seed,
+                                           false /* use_super_hmac */,
