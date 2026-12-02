@@ -30,7 +30,10 @@ jobs:
       - name: Find the latest stable Chromium
         id: latest
         run: |
-          latest=$(curl -fsS 'https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Windows&num=1' | jq -r '.[0].version')
+          # The list is ordered by release time, and an older milestone can get
+          # a release after a newer one. Take the highest version number, and
+          # never move to a version lower than the current one.
+          latest=$(curl -fsS 'https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Windows&num=20' | jq -r '.[].version' | sort -V | tail -n 1)
           if ! [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Unexpected version string: $latest"
             exit 1
@@ -38,7 +41,8 @@ jobs:
           current=$(cat chromium_version.txt)
           echo "current=$current latest=$latest"
           echo "version=$latest" >> "$GITHUB_OUTPUT"
-          if [ "$latest" = "$current" ]; then
+          highest=$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n 1)
+          if [ "$latest" = "$current" ] || [ "$highest" = "$current" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
