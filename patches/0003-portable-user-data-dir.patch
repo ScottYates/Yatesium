@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/prefs/chrome_pref_service_factory.cc b/chrome/browser/prefs/chrome_pref_service_factory.cc
-index 79b381ab8..b86c5d114 100644
+index acae8a371..0e95811f0 100644
 --- a/chrome/browser/prefs/chrome_pref_service_factory.cc
 +++ b/chrome/browser/prefs/chrome_pref_service_factory.cc
-@@ -226,7 +226,10 @@ SettingsEnforcementGroup GetSettingsEnforcementGroup() {
+@@ -267,7 +267,10 @@ SettingsEnforcementGroup GetSettingsEnforcementGroup() {
    // update the OFFICIAL_BUILD section of extension_startup_browsertest.cc and
    // pref_hash_browsertest.cc when updating the default value below.
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)

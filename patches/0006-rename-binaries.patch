@@ -32,10 +32,10 @@ index 11602df27..fc1729aa6 100755
      return 0
  
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index e7bfa73b4..8c65434a1 100644
+index 6149578b2..d6d5a520b 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
-@@ -87,12 +87,12 @@ if (is_win) {
+@@ -88,12 +88,12 @@ if (is_win) {
      # initialexe/ is used so that the we can reorder imports and write back to
      # the final destination at $root_out_dir/.
      inputs = [
@@ -52,7 +52,7 @@ index e7bfa73b4..8c65434a1 100644
      ]
      args = [
        "-i",
-@@ -155,7 +155,7 @@ if (!is_android && !is_mac) {
+@@ -156,7 +156,7 @@ if (!is_android && !is_mac) {
    }
  
    if (is_win) {
@@ -61,7 +61,7 @@ index e7bfa73b4..8c65434a1 100644
    } else {
      _chrome_output_name = "chrome"
    }
-@@ -435,7 +435,7 @@ if (is_win) {
+@@ -447,7 +447,7 @@ if (is_win) {
        "app/startup_timestamps.h",
      ]
  
@@ -70,7 +70,7 @@ index e7bfa73b4..8c65434a1 100644
  
      deps = [
        ":chrome_dll_manifest",
-@@ -1871,7 +1871,7 @@ if (is_android) {
+@@ -1820,7 +1820,7 @@ if (is_android) {
  if (is_win && enable_resource_allowlist_generation) {
    generate_resource_allowlist("resource_allowlist") {
      deps = [ ":chrome_dll" ]
@@ -205,10 +205,10 @@ index 04bc26d85..57f49fa02 100644
  namespace elf_sec {
  
 diff --git a/chrome/chrome_paks.gni b/chrome/chrome_paks.gni
-index 631fbe890..c43f198ad 100644
+index d3e76c19e..a2b3e7563 100644
 --- a/chrome/chrome_paks.gni
 +++ b/chrome/chrome_paks.gni
-@@ -122,7 +122,7 @@ template("chrome_repack_percent") {
+@@ -128,7 +128,7 @@ template("chrome_repack_percent") {
            [ "//chrome/browser/resources/extensions_zero_state_promo:resources" ]
      }
  
@@ -284,7 +284,7 @@ index 1a6b899b4..402607931 100644
  const base::FilePath::CharType kBrowserProcessExecutablePath[] =
      FPL(PRODUCT_FULLNAME_STRING ".app/Contents/MacOS/" PRODUCT_FULLNAME_STRING);
 diff --git a/chrome/common/chrome_constants.h b/chrome/common/chrome_constants.h
-index 68e6a2625..54527d951 100644
+index 77029cee5..19a78422a 100644
 --- a/chrome/common/chrome_constants.h
 +++ b/chrome/common/chrome_constants.h
 @@ -36,9 +36,9 @@ extern const char kMacHelperSuffixAlerts[];
@@ -317,7 +317,7 @@ index df9408bb1..2e5faa30e 100644
      "$root_out_dir/setup.exe",
      "//chrome/tools/build/win/makecab.py",
 diff --git a/chrome/installer/util/util_constants.h b/chrome/installer/util/util_constants.h
-index 825aba256..0c24e4a71 100644
+index 812a305f4..211b401b5 100644
 --- a/chrome/installer/util/util_constants.h
 +++ b/chrome/installer/util/util_constants.h
 @@ -392,11 +392,11 @@ inline constexpr char kGoogleUpdateIsMachineEnvVar[] = "GoogleUpdateIsMachine";
@@ -392,10 +392,10 @@ index cb5977bf1..a46564695 100644
      {L"libEGL.dll", base::DIR_MODULE},     {L"libGLESv2.dll", base::DIR_MODULE},
      {L"vulkan-1.dll", base::DIR_MODULE},   {L"advapi32.dll", base::DIR_SYSTEM},
 diff --git a/ui/base/resource/resource_bundle.cc b/ui/base/resource/resource_bundle.cc
-index 5c5b1441b..8171b0a02 100644
+index 5816bce0d..4039608f8 100644
 --- a/ui/base/resource/resource_bundle.cc
 +++ b/ui/base/resource/resource_bundle.cc
-@@ -1074,13 +1074,13 @@ void ResourceBundle::LoadChromeResources() {
+@@ -1140,13 +1140,13 @@ void ResourceBundle::LoadChromeResources() {
    // 2x images. The 1x data pack only has 1x images, thus passes in an accurate
    // scale factor to gfx::ImageSkia::AddRepresentation.
    if (IsScaleFactorSupported(k100Percent)) {

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/web_apps/frame_toolbar/web_app_toolbar_button_container.cc b/chrome/browser/ui/views/web_apps/frame_toolbar/web_app_toolbar_button_container.cc
-index 7dc23622f..5bd88432c 100644
+index 3f46e2cec..e214fb351 100644
 --- a/chrome/browser/ui/views/web_apps/frame_toolbar/web_app_toolbar_button_container.cc
 +++ b/chrome/browser/ui/views/web_apps/frame_toolbar/web_app_toolbar_button_container.cc
 @@ -144,7 +144,11 @@ WebAppToolbarButtonContainer::WebAppToolbarButtonContainer(

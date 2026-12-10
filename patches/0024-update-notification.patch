@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index b3264c7a..524e004f 100644
+index 68a02a3db..a1d9d8bda 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1721,6 +1721,10 @@ source_set("core") {
+@@ -1740,6 +1740,10 @@ source_set("core") {
        "yatesium_shortcuts.cc",
        "yatesium_shortcuts.h",
  
@@ -14,7 +14,7 @@ index b3264c7a..524e004f 100644
        "icon_loader_win.cc",
        "memory_details_win.cc",
 diff --git a/chrome/browser/chrome_browser_main_win.cc b/chrome/browser/chrome_browser_main_win.cc
-index 59d7f5b5..596a5a4e 100644
+index 623954c5b..7e017b002 100644
 --- a/chrome/browser/chrome_browser_main_win.cc
 +++ b/chrome/browser/chrome_browser_main_win.cc
 @@ -89,6 +89,7 @@
@@ -25,7 +25,7 @@ index 59d7f5b5..596a5a4e 100644
  #include "chrome/common/channel_info.h"
  #include "chrome/common/chrome_constants.h"
  #include "chrome/common/chrome_features.h"
-@@ -778,30 +779,11 @@ void ChromeBrowserMainPartsWin::PostProfileInit(Profile* profile,
+@@ -776,30 +777,11 @@ void ChromeBrowserMainPartsWin::PostProfileInit(Profile* profile,
    }
  }
  
@@ -60,7 +60,7 @@ index 59d7f5b5..596a5a4e 100644
    // from unit tests, so rely on this failing here.
 diff --git a/chrome/browser/yatesium_update_notifier.cc b/chrome/browser/yatesium_update_notifier.cc
 new file mode 100644
-index 00000000..13d5bc57
+index 000000000..13d5bc572
 --- /dev/null
 +++ b/chrome/browser/yatesium_update_notifier.cc
 @@ -0,0 +1,228 @@
@@ -294,7 +294,7 @@ index 00000000..13d5bc57
 +}  // namespace yatesium
 diff --git a/chrome/browser/yatesium_update_notifier.h b/chrome/browser/yatesium_update_notifier.h
 new file mode 100644
-index 00000000..84168949
+index 000000000..84168949b
 --- /dev/null
 +++ b/chrome/browser/yatesium_update_notifier.h
 @@ -0,0 +1,23 @@
@@ -322,7 +322,7 @@ index 00000000..84168949
 +
 +#endif  // CHROME_BROWSER_YATESIUM_UPDATE_NOTIFIER_H_
 diff --git a/chrome/yatesium_update/yatesium_update.cc b/chrome/yatesium_update/yatesium_update.cc
-index 2d817007..8f0e53d2 100644
+index 2d817007e..8f0e53d21 100644
 --- a/chrome/yatesium_update/yatesium_update.cc
 +++ b/chrome/yatesium_update/yatesium_update.cc
 @@ -4,11 +4,18 @@

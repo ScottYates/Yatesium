@@ -1,8 +1,8 @@
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 8c65434a1..af070c1d0 100644
+index d6d5a520b..9a865e1dd 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
-@@ -245,6 +245,7 @@ if (!is_android && !is_mac) {
+@@ -251,6 +251,7 @@ if (!is_android && !is_mac) {
          "//chrome/elevation_service",
          "//chrome/notification_helper",
          "//chrome/windows_services/elevated_tracing_service",
@@ -11,7 +11,7 @@ index 8c65434a1..af070c1d0 100644
        ]
  
 diff --git a/chrome/browser/chrome_browser_main_win.cc b/chrome/browser/chrome_browser_main_win.cc
-index 04619a6fd..59d7f5b5e 100644
+index 8d24e9a11..623954c5b 100644
 --- a/chrome/browser/chrome_browser_main_win.cc
 +++ b/chrome/browser/chrome_browser_main_win.cc
 @@ -14,6 +14,7 @@
@@ -30,7 +30,7 @@ index 04619a6fd..59d7f5b5e 100644
  #include "base/scoped_native_library.h"
  #include "base/strings/cstring_view.h"
  #include "base/strings/string_number_conversions.h"
-@@ -776,9 +778,31 @@ void ChromeBrowserMainPartsWin::PostProfileInit(Profile* profile,
+@@ -774,9 +776,31 @@ void ChromeBrowserMainPartsWin::PostProfileInit(Profile* profile,
    }
  }
  

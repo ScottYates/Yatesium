@@ -1,5 +1,5 @@
 diff --git a/components/variations/service/variations_service.cc b/components/variations/service/variations_service.cc
-index b65a0d355..f69d7cf3f 100644
+index 3e2f8e877..d85ae84c9 100644
 --- a/components/variations/service/variations_service.cc
 +++ b/components/variations/service/variations_service.cc
 @@ -296,12 +296,9 @@ bool IsFetchingEnabled() {

@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/policy/chrome_browser_policy_connector.cc b/chrome/browser/policy/chrome_browser_policy_connector.cc
-index 539da5d78..5214320ef 100644
+index bee3db3c8..d95ba62e3 100644
 --- a/chrome/browser/policy/chrome_browser_policy_connector.cc
 +++ b/chrome/browser/policy/chrome_browser_policy_connector.cc
-@@ -325,34 +325,12 @@ void ChromeBrowserPolicyConnector::SetDeviceAffiliatedIdsForTesting(
+@@ -351,34 +351,12 @@ void ChromeBrowserPolicyConnector::SetDeviceAffiliatedIdsForTesting(
  
  std::vector<std::unique_ptr<policy::ConfigurationPolicyProvider>>
  ChromeBrowserPolicyConnector::CreatePolicyProviders() {

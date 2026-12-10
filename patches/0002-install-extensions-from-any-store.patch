@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/download/download_crx_util.cc b/chrome/browser/download/download_crx_util.cc
-index d6c2c8d29..951fbf7cc 100644
+index d9129eba0..ec17d9dce 100644
 --- a/chrome/browser/download/download_crx_util.cc
 +++ b/chrome/browser/download/download_crx_util.cc
-@@ -90,9 +90,9 @@ std::unique_ptr<ExtensionInstallPrompt> CreateExtensionInstallPrompt(
+@@ -93,9 +93,9 @@ std::unique_ptr<ExtensionInstallPrompt> CreateExtensionInstallPrompt(
  }  // namespace
  
  bool OffStoreInstallAllowedByPrefs(Profile* profile, const DownloadItem& item) {
@@ -16,10 +16,10 @@ index d6c2c8d29..951fbf7cc 100644
  
  // Tests can call this method to inject a mock ExtensionInstallPrompt
 diff --git a/extensions/browser/extension_util.cc b/extensions/browser/extension_util.cc
-index dcaa2314a..cf62d97f6 100644
+index fb45471ee..81a77a539 100644
 --- a/extensions/browser/extension_util.cc
 +++ b/extensions/browser/extension_util.cc
-@@ -8,6 +8,7 @@
+@@ -9,6 +9,7 @@
  
  #include "base/barrier_closure.h"
  #include "base/command_line.h"
@@ -27,7 +27,7 @@ index dcaa2314a..cf62d97f6 100644
  #include "base/no_destructor.h"
  #include "base/strings/string_util.h"
  #include "build/chromeos_buildflags.h"
-@@ -658,6 +659,20 @@ bool IsExtensionDownload(const download::DownloadItem& download_item) {
+@@ -700,6 +701,20 @@ bool IsExtensionDownload(const download::DownloadItem& download_item) {
    if (download_item.GetMimeType() == Extension::kMimeType) {
      return true;
    }

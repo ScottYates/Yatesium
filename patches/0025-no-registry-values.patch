@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/extensions/api/messaging/launch_context_win.cc b/chrome/browser/extensions/api/messaging/launch_context_win.cc
-index bde1be53..c226cdcd 100644
+index bde1be53e..c226cdcd4 100644
 --- a/chrome/browser/extensions/api/messaging/launch_context_win.cc
 +++ b/chrome/browser/extensions/api/messaging/launch_context_win.cc
 @@ -14,12 +14,15 @@
@@ -43,10 +43,10 @@ index bde1be53..c226cdcd 100644
    // there, then try HKEY_LOCAL_MACHINE. https://crbug.com/40111968#comment7
    std::wstring path_str;
 diff --git a/chrome/browser/metrics/chrome_metrics_services_manager_client.cc b/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
-index 306a3243..477b6210 100644
+index 433849eda..434917f08 100644
 --- a/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
 +++ b/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
-@@ -150,11 +150,12 @@ void OnCrosMetricsReportingSettingChange(
+@@ -138,11 +138,12 @@ bool IsClientInSampleImpl(PrefService* local_state) {
  // Returns the name of a key under HKEY_CURRENT_USER that can be used to store
  // backups of metrics data. Unused except on Windows.
  std::wstring GetRegistryBackupKey() {
@@ -64,10 +64,10 @@ index 306a3243..477b6210 100644
  
  }  // namespace
 diff --git a/chrome/browser/prefs/profile_pref_store_manager.cc b/chrome/browser/prefs/profile_pref_store_manager.cc
-index 58c6082a..8ebf28f1 100644
+index 6040fd8a0..164d2b698 100644
 --- a/chrome/browser/prefs/profile_pref_store_manager.cc
 +++ b/chrome/browser/prefs/profile_pref_store_manager.cc
-@@ -148,9 +148,15 @@ ProfilePrefStoreManager::CreateTrackedPrefStoreConfiguration(
+@@ -156,9 +156,15 @@ ProfilePrefStoreManager::CreateTrackedPrefStoreConfiguration(
        std::move(tracking_configuration), reporting_ids_count, seed_,
        "ChromeRegistryHashStoreValidationSeed",
  #if BUILDFLAG(IS_WIN)
@@ -87,7 +87,7 @@ index 58c6082a..8ebf28f1 100644
        std::u16string(),
  #endif
 diff --git a/chrome/browser/win/chrome_elf_init.cc b/chrome/browser/win/chrome_elf_init.cc
-index a164d02f..f18e4f00 100644
+index a164d02f1..f18e4f00e 100644
 --- a/chrome/browser/win/chrome_elf_init.cc
 +++ b/chrome/browser/win/chrome_elf_init.cc
 @@ -16,6 +16,8 @@
@@ -341,7 +341,7 @@ index a164d02f..f18e4f00 100644
    }
  }
 diff --git a/chrome/chrome_elf/BUILD.gn b/chrome/chrome_elf/BUILD.gn
-index a01123d0..49b9d112 100644
+index a01123d01..49b9d1125 100644
 --- a/chrome/chrome_elf/BUILD.gn
 +++ b/chrome/chrome_elf/BUILD.gn
 @@ -92,6 +92,13 @@ source_set("constants") {
@@ -359,7 +359,7 @@ index a01123d0..49b9d112 100644
  }
  
 diff --git a/chrome/chrome_elf/chrome_elf_security.cc b/chrome/chrome_elf/chrome_elf_security.cc
-index 7c7ff0fd..cde31560 100644
+index 7c7ff0fdd..cde315604 100644
 --- a/chrome/chrome_elf/chrome_elf_security.cc
 +++ b/chrome/chrome_elf/chrome_elf_security.cc
 @@ -19,6 +19,7 @@
@@ -406,7 +406,7 @@ index 7c7ff0fd..cde31560 100644
    PROCESS_MITIGATION_EXTENSION_POINT_DISABLE_POLICY policy = {};
    policy.DisableExtensionPoints = true;
 diff --git a/chrome/chrome_elf/third_party_dlls/beacon.cc b/chrome/chrome_elf/third_party_dlls/beacon.cc
-index d5617acd..ffa48406 100644
+index d5617acde..ffa48406d 100644
 --- a/chrome/chrome_elf/third_party_dlls/beacon.cc
 +++ b/chrome/chrome_elf/third_party_dlls/beacon.cc
 @@ -5,95 +5,42 @@
@@ -533,7 +533,7 @@ index d5617acd..ffa48406 100644
  
  }  // namespace third_party_dlls
 diff --git a/chrome/chrome_elf/third_party_dlls/beacon.h b/chrome/chrome_elf/third_party_dlls/beacon.h
-index b54721b2..42f41a39 100644
+index b54721b28..42f41a397 100644
 --- a/chrome/chrome_elf/third_party_dlls/beacon.h
 +++ b/chrome/chrome_elf/third_party_dlls/beacon.h
 @@ -7,6 +7,9 @@
@@ -547,7 +547,7 @@ index b54721b2..42f41a39 100644
  // doesn't say it is enabled or there are any other errors when creating the
  // beacon, returns false. Otherwise returns true. The intent of the beacon is to
 diff --git a/chrome/chrome_elf/third_party_dlls/main.cc b/chrome/chrome_elf/third_party_dlls/main.cc
-index 9ee0429a..5dc1aabf 100644
+index 9ee0429a1..5dc1aabfd 100644
 --- a/chrome/chrome_elf/third_party_dlls/main.cc
 +++ b/chrome/chrome_elf/third_party_dlls/main.cc
 @@ -30,58 +30,18 @@ bool g_third_party_initialized = false;
@@ -617,7 +617,7 @@ index 9ee0429a..5dc1aabf 100644
  }  // namespace
  
 diff --git a/chrome/chrome_elf/third_party_dlls/packed_list_file.cc b/chrome/chrome_elf/third_party_dlls/packed_list_file.cc
-index 749ec78e..bc9f0e8c 100644
+index 749ec78e1..bc9f0e8cf 100644
 --- a/chrome/chrome_elf/third_party_dlls/packed_list_file.cc
 +++ b/chrome/chrome_elf/third_party_dlls/packed_list_file.cc
 @@ -108,21 +108,11 @@ ThirdPartyStatus ReadInArray(HANDLE file,
@@ -648,7 +648,7 @@ index 749ec78e..bc9f0e8c 100644
  // Open a packed data file.
 diff --git a/chrome/chrome_elf/yatesium_beacon_state.cc b/chrome/chrome_elf/yatesium_beacon_state.cc
 new file mode 100644
-index 00000000..bedc384b
+index 000000000..bedc384b0
 --- /dev/null
 +++ b/chrome/chrome_elf/yatesium_beacon_state.cc
 @@ -0,0 +1,309 @@
@@ -963,7 +963,7 @@ index 00000000..bedc384b
 +}  // namespace yatesium
 diff --git a/chrome/chrome_elf/yatesium_beacon_state.h b/chrome/chrome_elf/yatesium_beacon_state.h
 new file mode 100644
-index 00000000..ff0132e2
+index 000000000..ff0132e21
 --- /dev/null
 +++ b/chrome/chrome_elf/yatesium_beacon_state.h
 @@ -0,0 +1,176 @@
@@ -1145,7 +1145,7 @@ index 00000000..ff0132e2
 +#endif  // CHROME_CHROME_ELF_YATESIUM_BEACON_STATE_H_
 diff --git a/chrome/chrome_elf/yatesium_startup_files.cc b/chrome/chrome_elf/yatesium_startup_files.cc
 new file mode 100644
-index 00000000..ee543f09
+index 000000000..ee543f09f
 --- /dev/null
 +++ b/chrome/chrome_elf/yatesium_startup_files.cc
 @@ -0,0 +1,214 @@
@@ -1365,7 +1365,7 @@ index 00000000..ee543f09
 +}  // namespace yatesium
 diff --git a/chrome/chrome_elf/yatesium_startup_files.h b/chrome/chrome_elf/yatesium_startup_files.h
 new file mode 100644
-index 00000000..6dc46f17
+index 000000000..6dc46f176
 --- /dev/null
 +++ b/chrome/chrome_elf/yatesium_startup_files.h
 @@ -0,0 +1,73 @@
@@ -1443,7 +1443,7 @@ index 00000000..6dc46f17
 +
 +#endif  // CHROME_CHROME_ELF_YATESIUM_STARTUP_FILES_H_
 diff --git a/chrome/install_static/install_util.cc b/chrome/install_static/install_util.cc
-index a05740ca..466ec687 100644
+index 474b63222..427286edd 100644
 --- a/chrome/install_static/install_util.cc
 +++ b/chrome/install_static/install_util.cc
 @@ -478,32 +478,17 @@ bool GetCollectStatsConsent() {
@@ -1488,7 +1488,7 @@ index a05740ca..466ec687 100644
  
  // Appends "[kCompanyPathName\]kProductPathName[install_suffix]" to |path|,
 diff --git a/components/metrics/clean_exit_beacon.cc b/components/metrics/clean_exit_beacon.cc
-index 8cf57163..c0ce10ad 100644
+index 8cf571632..c0ce10ad7 100644
 --- a/components/metrics/clean_exit_beacon.cc
 +++ b/components/metrics/clean_exit_beacon.cc
 @@ -360,7 +360,9 @@ void CleanExitBeacon::WriteBeaconValue(bool exited_cleanly,
@@ -1514,10 +1514,10 @@ index 8cf57163..c0ce10ad 100644
        regkey.ReadValueDW(
            base::ASCIIToWide(prefs::kStabilityExitedCleanly).c_str(), &value) ==
 diff --git a/services/preferences/tracked/tracked_persistent_pref_store_factory.cc b/services/preferences/tracked/tracked_persistent_pref_store_factory.cc
-index e1de1d19..2068cca9 100644
+index abc3551c6..798baebfd 100644
 --- a/services/preferences/tracked/tracked_persistent_pref_store_factory.cc
 +++ b/services/preferences/tracked/tracked_persistent_pref_store_factory.cc
-@@ -54,6 +54,11 @@ GetExternalVerificationPrefHashStorePair(
+@@ -93,6 +93,11 @@ GetExternalVerificationPrefHashStorePair(
      const prefs::mojom::TrackedPersistentPrefStoreConfiguration& config,
      scoped_refptr<TempScopedDirCleaner> temp_dir_cleaner) {
  #if BUILDFLAG(IS_WIN)

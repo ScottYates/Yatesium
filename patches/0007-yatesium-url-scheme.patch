@@ -32,7 +32,7 @@ index 2222edd64..92f2c1932 100644
    // people won't try to do much with such enormous URLs anyway. If this becomes
    // a real problem, we could perhaps try to keep some sort of different "elided
 diff --git a/components/url_formatter/url_fixer.cc b/components/url_formatter/url_fixer.cc
-index f70743151..3e2585292 100644
+index c3e942293..971c7a73f 100644
 --- a/components/url_formatter/url_fixer.cc
 +++ b/components/url_formatter/url_fixer.cc
 @@ -39,6 +39,8 @@ namespace {

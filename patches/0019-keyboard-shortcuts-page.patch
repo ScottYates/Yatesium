@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 87b63fcdc..b3264c7ac 100644
+index 7df8249f5..68a02a3db 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1715,6 +1715,12 @@ source_set("core") {
+@@ -1734,6 +1734,12 @@ source_set("core") {
        "yatesium_import.cc",
        "yatesium_import.h",
  
@@ -16,7 +16,7 @@ index 87b63fcdc..b3264c7ac 100644
        "icon_loader_win.cc",
        "memory_details_win.cc",
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index 36dbfad37..ad5d6a747 100644
+index 2a4e1642f..7406280f7 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -257,6 +257,7 @@
@@ -27,7 +27,7 @@ index 36dbfad37..ad5d6a747 100644
  #include "ui/shell_dialogs/select_file_dialog.h"
  
  #if BUILDFLAG(USE_BROWSER_SPELLCHECKER)
-@@ -1959,6 +1960,9 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+@@ -1980,6 +1981,9 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
    // Yatesium: a "replace everything" import from a settings file is carried
    // out here, before any profile opens its files.
    yatesium::ApplyPendingRestore(user_data_dir_);
@@ -38,10 +38,10 @@ index 36dbfad37..ad5d6a747 100644
    StartupProfileInfo profile_info = CreateInitialProfile(
        user_data_dir_, *base::CommandLine::ForCurrentProcess());
 diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
-index 4d70dcc51..f016cefc3 100644
+index 9a3e612b5..7e4f8c208 100644
 --- a/chrome/browser/prefs/browser_prefs.cc
 +++ b/chrome/browser/prefs/browser_prefs.cc
-@@ -529,6 +529,7 @@
+@@ -533,6 +533,7 @@
  #include "chrome/browser/media/media_foundation_service_monitor.h"
  #include "chrome/browser/os_crypt/app_bound_encryption_provider_win.h"
  #include "chrome/browser/webnn/webnn_prefs.h"
@@ -49,7 +49,7 @@ index 4d70dcc51..f016cefc3 100644
  #include "components/os_crypt/async/browser/dpapi_key_provider.h"
  #include "components/os_crypt/async/browser/os_crypt_win.h"
  #endif  // BUILDFLAG(IS_WIN)
-@@ -2034,6 +2035,8 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+@@ -2079,6 +2080,8 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
    registry->RegisterTimePref(prefs::kStartupLaunchInfobarLastDeclinedTime,
                               base::Time());
    registry->RegisterIntegerPref(prefs::kStartupLaunchInfobarDeclinedCount, 0);
@@ -59,23 +59,23 @@ index 4d70dcc51..f016cefc3 100644
  
  #if BUILDFLAG(ENABLE_DOWNGRADE_PROCESSING)
 diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
-index 7b4cef94e..9a036fd47 100644
+index 191b8312c..f0313214b 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
 +++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
-@@ -10,7 +10,7 @@ export function getHtml(this: SettingsMenuElement) {
+@@ -12,7 +12,7 @@ export function getHtml(this: SettingsMenuElement) {
    return html`<!--_html_template_start_-->
  <div role="navigation">
    <cr-menu-selector id="menu"
--      selectable="a:not(#extensionsLink):not(#importLink)"
-+      selectable="a:not(#extensionsLink):not(#importLink):not(#shortcutsLink)"
+-      selectable="a:not(#extensionsLink):not(#importLink):not(#managementIcon)"
++      selectable="a:not(#extensionsLink):not(#importLink):not(#shortcutsLink):not(#managementIcon)"
        attr-for-selected="href" @iron-activate="${this.onIronActivate_}"
        @click="${this.onLinkClick_}" selected-attribute="selected">
      ${this.settingsRefresh2026Enabled_ ? html`
-@@ -157,6 +157,14 @@ export function getHtml(this: SettingsMenuElement) {
+@@ -161,6 +161,14 @@ export function getHtml(this: SettingsMenuElement) {
        <div class="cr-icon icon-external"></div>
        <cr-ripple></cr-ripple>
      </a>
-+    <a role="menuitem" id="shortcutsLink" class="cr-nav-menu-item"
++    <a role="menuitem" id="shortcutsLink" class="cr-nav-menu-item menu-item"
 +        href="chrome://shortcuts" target="_blank"
 +        title="$i18n{yatesiumShortcutsTooltip}">
 +      <cr-icon icon="settings:build"></cr-icon>
@@ -83,31 +83,28 @@ index 7b4cef94e..9a036fd47 100644
 +      <div class="cr-icon icon-external"></div>
 +      <cr-ripple></cr-ripple>
 +    </a>
-     <a role="menuitem" id="importLink" class="cr-nav-menu-item"
+     <a role="menuitem" id="importLink" class="cr-nav-menu-item menu-item"
          href="chrome://import" target="_blank"
          title="$i18n{yatesiumImportTooltip}">
 diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
-index 5434f2b3f..1667a962a 100644
+index 9cd4bf02f..5bea3d4b7 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.ts
 +++ b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
-@@ -145,8 +145,10 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
-    * accessibility purposes, taps are handled separately.
-    */
+@@ -160,7 +160,8 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
    protected onLinkClick_(event: Event) {
--    if ((event.target as HTMLElement)
--            .matches('a:not(#extensionsLink):not(#importLink)')) {
-+    // Yatesium: the links that open another page in a new tab stay links.
-+    const selector =
-+        'a:not(#extensionsLink):not(#importLink):not(#shortcutsLink)';
-+    if ((event.target as HTMLElement).matches(selector)) {
+     // Yatesium: the links that open another page in a new tab stay links.
+     const selector =
+-        'a:not(#extensionsLink):not(#importLink):not(#managementIcon)';
++        'a:not(#extensionsLink):not(#importLink):not(#shortcutsLink)' +
++        ':not(#managementIcon)';
+     if ((event.target as HTMLElement).matches(selector)) {
        event.preventDefault();
      }
-   }
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 9469400d3..9372f6356 100644
+index 3dacee3a7..0aa18b37a 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
-@@ -1094,7 +1094,10 @@ if (!is_android) {
+@@ -1043,7 +1043,10 @@ if (!is_android) {
  source_set("accelerator_table") {
    public = [ "accelerator_table.h" ]
    sources = [ "accelerator_table.cc" ]
@@ -120,7 +117,7 @@ index 9469400d3..9372f6356 100644
      "//build:branding_buildflags",
      "//chrome/app:command_ids",
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index f074c958b..909c7ab09 100644
+index dc3c34de6..8bc089141 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -7,6 +7,7 @@
@@ -131,7 +128,7 @@ index f074c958b..909c7ab09 100644
  #include <vector>
  
  #include "base/containers/span.h"
-@@ -372,6 +373,17 @@ std::vector<AcceleratorMapping>* GetAcceleratorsPointer() {
+@@ -369,6 +370,17 @@ std::vector<AcceleratorMapping>* GetAcceleratorsPointer() {
    return accelerators.get();
  }
  
@@ -149,7 +146,7 @@ index f074c958b..909c7ab09 100644
  }  // namespace
  
  std::vector<AcceleratorMapping> GetAcceleratorList() {
-@@ -434,6 +446,11 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
+@@ -431,6 +443,11 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
      }
  #endif  // !BUILDFLAG(IS_ANDROID)
  
@@ -161,7 +158,7 @@ index f074c958b..909c7ab09 100644
      for (AcceleratorMapping& mapping : *accelerators) {
        mapping.action_id = chrome::GetActionIdForCommandId(mapping.command_id);
      }
-@@ -442,6 +459,21 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
+@@ -439,6 +456,21 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
    return *accelerators;
  }
  
@@ -221,18 +218,18 @@ index 6b9b99fad..658f6c704 100644
  void ClearAcceleratorListForTesting();
  
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764..0a76dfb92 100644
+index 12c6d09ea..4bc559919 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -415,6 +415,7 @@
+@@ -407,6 +407,7 @@
  #include "chrome/browser/taskbar/taskbar_decorator_win.h"
  #include "chrome/browser/win/jumplist.h"
  #include "chrome/browser/win/jumplist_factory.h"
 +#include "chrome/browser/yatesium_shortcuts.h"
+ #include "content/public/browser/browser_thread.h"
  #include "ui/gfx/color_palette.h"
  #include "ui/gfx/win/hwnd_util.h"
- #include "ui/native_theme/native_theme_win.h"
-@@ -3303,6 +3304,16 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
+@@ -3110,6 +3111,16 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
      return content::KeyboardEventProcessingResult::NOT_HANDLED;
    }
  
@@ -249,7 +246,7 @@ index 0dabb7764..0a76dfb92 100644
    ui::Accelerator accelerator =
        ui::GetAcceleratorFromNativeWebKeyboardEvent(event);
  
-@@ -5154,6 +5165,11 @@ void BrowserView::AddedToWidget() {
+@@ -4957,6 +4968,11 @@ void BrowserView::AddedToWidget() {
  #endif
  
    LoadAccelerators();
@@ -261,7 +258,7 @@ index 0dabb7764..0a76dfb92 100644
  
    // ImmersiveModeController may depend on the presence of a Widget, so it
    // is initialized here.
-@@ -5839,6 +5855,33 @@ void BrowserView::LoadAccelerators() {
+@@ -5718,6 +5734,33 @@ void BrowserView::LoadAccelerators() {
  #endif
  }
  
@@ -296,10 +293,10 @@ index 0dabb7764..0a76dfb92 100644
  #if BUILDFLAG(IS_WIN)
    switch (app_command_id) {
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 39f1b1c43..cd0dabbd3 100644
+index 4145694c0..3640f6cd9 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
-@@ -985,6 +985,10 @@ class BrowserView : public BrowserWindow,
+@@ -983,6 +983,10 @@ class BrowserView : public BrowserWindow,
    // use.
    void LoadAccelerators();
  
@@ -310,7 +307,7 @@ index 39f1b1c43..cd0dabbd3 100644
    // Retrieves the command id for the specified Windows app command.
    int GetCommandIDForAppCommandID(int app_command_id) const;
  
-@@ -1272,6 +1276,9 @@ class BrowserView : public BrowserWindow,
+@@ -1266,6 +1270,9 @@ class BrowserView : public BrowserWindow,
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
  
@@ -321,10 +318,10 @@ index 39f1b1c43..cd0dabbd3 100644
    bool initialized_ = false;
  
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-index 0fd3cecd1..de29876c2 100644
+index 12741e52e..f00f9f608 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-@@ -181,6 +181,7 @@
+@@ -179,6 +179,7 @@
  #if BUILDFLAG(IS_WIN)
  #include "chrome/browser/ui/webui/conflicts/conflicts_ui.h"
  #include "chrome/browser/yatesium_import.h"
@@ -332,7 +329,7 @@ index 0fd3cecd1..de29876c2 100644
  #include "chrome/browser/ui/webui/default_browser/visual_guided_setter_ui.h"
  #endif  // BUILDFLAG(IS_WIN)
  
-@@ -295,6 +296,8 @@ void RegisterChromeWebUIConfigs() {
+@@ -290,6 +291,8 @@ void RegisterChromeWebUIConfigs() {
  #if BUILDFLAG(IS_WIN)
    // Yatesium: the import page.
    map.AddWebUIConfig(std::make_unique<yatesium::ImportUIConfig>());
@@ -342,10 +339,10 @@ index 0fd3cecd1..de29876c2 100644
    map.AddWebUIConfig(std::make_unique<DataSharingInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<DownloadInternalsUIConfig>());
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index ee3c6b7b0..9510afe1d 100644
+index a561b3234..3b1320bf5 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -4459,6 +4459,10 @@ void AddExtensionsStrings(content::WebUIDataSource* html_source) {
+@@ -4388,6 +4388,10 @@ void AddExtensionsStrings(content::WebUIDataSource* html_source) {
    html_source->AddString(
        "yatesiumImportTooltip",
        u"Import from another browser, or export and import a settings file");

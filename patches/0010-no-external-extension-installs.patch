@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/extensions/external_provider_manager.cc b/chrome/browser/extensions/external_provider_manager.cc
-index ca6adb440..8856df185 100644
+index 0ede40316..5cff3bd45 100644
 --- a/chrome/browser/extensions/external_provider_manager.cc
 +++ b/chrome/browser/extensions/external_provider_manager.cc
-@@ -97,9 +97,10 @@ void ExternalProviderManager::Shutdown() {
+@@ -98,9 +98,10 @@ void ExternalProviderManager::Shutdown() {
  }
  
  void ExternalProviderManager::CreateExternalProviders() {
