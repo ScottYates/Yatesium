@@ -1,7 +1,9 @@
-# Checks once a week for a new stable Chromium release for Windows. If there
-# is one and the Yatesium patches still apply to it, this commits the new
-# version number, tags it and starts the build. If the patches no longer
-# apply, the run fails and nothing is changed.
+# Checks once a week for a new stable Chromium release for Windows that
+# Google serves to all users. Releases that are still being rolled out to a
+# small share of users are skipped, because Google sometimes withdraws them.
+# If there is a new one and the Yatesium patches still apply to it, this
+# commits the new version number, tags it and starts the build. If the
+# patches no longer apply, the run fails and nothing is changed.
 name: update
 
 on:
@@ -30,10 +32,15 @@ jobs:
       - name: Find the latest stable Chromium
         id: latest
         run: |
-          # The list is ordered by release time, and an older milestone can get
-          # a release after a newer one. Take the highest version number, and
-          # never move to a version lower than the current one.
-          latest=$(curl -fsS 'https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Windows&num=20' | jq -r '.[].version' | sort -V | tail -n 1)
+          # Take the highest version that is served to all users (fraction 1)
+          # and has not been replaced. Never move to a version lower than the
+          # current one. If no release is at full rollout, do nothing.
+          latest=$(curl -fsS 'https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions/all/releases?filter=endtime=none,fraction%3E=1' | jq -r '.releases[]?.version' | sort -V | tail -n 1)
+          if [ -z "$latest" ]; then
+            echo "No stable release is at full rollout. Nothing to do."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if ! [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Unexpected version string: $latest"
             exit 1

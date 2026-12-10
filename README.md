@@ -499,8 +499,10 @@ accepting it.
 ## Updating to a new Chromium version
 
 The `update` workflow runs weekly. It looks up the latest stable Chromium for
-Windows, checks that the patches still apply, then commits the new version,
-tags it and starts a build. If a patch no longer applies the run fails and
+Windows that Google serves to all users, checks that the patches still apply,
+then commits the new version, tags it and starts a build. A release that is
+still being rolled out to a small share of users is skipped until the rollout
+is complete, because Google sometimes withdraws those. If a patch no longer applies the run fails and
 nothing changes. Fix the patch, then run it again.
 
 To check by hand: `python scripts/check_patches.py <version>`.
