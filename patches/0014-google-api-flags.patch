@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index ac9ff09a7..f0383f7d8 100644
+index d5a0ff724..895db262c 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
-@@ -235,6 +235,7 @@
+@@ -226,6 +226,7 @@
  #include "device/gamepad/public/cpp/gamepad_features.h"
  #include "device/vr/buildflags/buildflags.h"
  #include "extensions/buildflags/buildflags.h"
@@ -10,7 +10,7 @@ index ac9ff09a7..f0383f7d8 100644
  #include "gpu/config/gpu_finch_features.h"
  #include "gpu/config/gpu_switches.h"
  #include "media/audio/audio_features.h"
-@@ -12503,6 +12504,19 @@ const FeatureEntry kFeatureEntries[] = {
+@@ -12084,6 +12085,19 @@ const FeatureEntry kFeatureEntries[] = {
       FEATURE_VALUE_TYPE(switches::kMigrateAccountManagerDelegate)},
  #endif
  
@@ -27,17 +27,18 @@ index ac9ff09a7..f0383f7d8 100644
 +     flag_descriptions::kYatesiumGoogleClientSecretDescription, kOsAll,
 +     STRING_VALUE_TYPE(switches::kYatesiumGoogleClientSecret, "")},
 +
-     {"variations-seed-corpus", flag_descriptions::kVariationsSeedCorpusName,
-      flag_descriptions::kVariationsSeedCorpusDescription, kOsAll,
-      STRING_VALUE_TYPE(variations::switches::kVariationsSeedCorpus, "")},
+ #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
+     BUILDFLAG(IS_CHROMEOS)
+     {"passkey-unlock-error-ui", flag_descriptions::kPasskeyUnlockErrorUiName,
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index 9c521986b..937825cc0 100644
+index 136e39dba..366d07381 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
-@@ -8728,6 +8728,23 @@ inline constexpr char
+@@ -8573,6 +8573,24 @@ inline constexpr char
+     kEnableStandardBoundSessionCredentialsAudienceDescription[] =
          "Enables including the 'aud' (audience) claim in Device Bound "
          "Session Credentials registration and refresh JWT payloads.";
- 
++
 +inline constexpr char kYatesiumGoogleApiKeyName[] = "Google API key";
 +inline constexpr char kYatesiumGoogleApiKeyDescription[] =
 +    "Your own Google API key, used for Google services such as sign-in and "
@@ -55,30 +56,40 @@ index 9c521986b..937825cc0 100644
 +    "secret to replace it, or clear the field to remove it. The three Google "
 +    "values are stored encrypted for your Windows account.";
 +
- inline constexpr char kVariationsSeedCorpusName[] = "Variations seed corpus";
- inline constexpr char kVariationsSeedCorpusDescription[] =
-     "The value of the 'corpus' parameter in the variations seed request. "
+ inline constexpr char kEnableDeviceBoundSessionsForSingleSignOnName[] =
+     "Device Bound Session Credentials for single sign-on";
+ inline constexpr char kEnableDeviceBoundSessionsForSingleSignOnDescription[] =
 diff --git a/chrome/browser/metrics/chrome_feature_list_creator.cc b/chrome/browser/metrics/chrome_feature_list_creator.cc
-index dbf10a26e..8fecbd047 100644
+index 19001ca39..3b4b169fe 100644
 --- a/chrome/browser/metrics/chrome_feature_list_creator.cc
 +++ b/chrome/browser/metrics/chrome_feature_list_creator.cc
-@@ -37,6 +37,8 @@
- #include "components/variations/service/variations_service.h"
- #include "components/variations/variations_switches.h"
- #include "components/webui/flags/pref_service_flags_storage.h"
+@@ -22,6 +22,7 @@
+ #include "chrome/browser/prefs/chrome_pref_service_factory.h"
+ #include "chrome/common/chrome_paths.h"
+ #include "chrome/common/crash_keys.h"
++#include "components/crash/core/common/crash_keys.h"
+ #include "components/network_time/network_time_tracker.h"
+ #include "components/prefs/pref_registry_simple.h"
+ #include "components/variations/feature_list_creator/feature_list_creator.h"
+@@ -32,6 +33,8 @@
+ #include "components/webui/flags/flags_state.h"
+ #include "components/webui/flags/flags_storage.h"
+ #include "content/public/common/content_switch_dependent_feature_overrides.h"
 +#include "google_apis/api_key_cache.h"
 +#include "google_apis/gaia/gaia_switches.h"
- #include "content/public/common/content_switch_dependent_feature_overrides.h"
- #include "content/public/common/content_switches.h"
- #include "services/network/public/cpp/network_switches.h"
-@@ -219,6 +221,19 @@ void ChromeFeatureListCreator::ConvertFlagsToSwitches() {
-   about_flags::ConvertFlagsToSwitches(&flags_storage,
-                                       base::CommandLine::ForCurrentProcess(),
-                                       flags_ui::kAddSentinels);
-+
+ #include "ui/base/resource/resource_bundle.h"
+ 
+ #if BUILDFLAG(IS_ANDROID)
+@@ -200,6 +203,23 @@ ChromeFeatureListCreator::GetOrCreateMetricsServicesManager() {
+   // `TakeMetricsServicesManager()`.
+   CHECK(!metrics_services_manager_);
+ 
 +  // Yatesium: the Google credentials from the flags page arrive as switches.
 +  // Hand them to the API key code and take them off the command line, so they
 +  // show up neither on the version page nor in anything started from here.
++  // `variations::CreateFeatureList()` has just converted the flags to switches
++  // and copied the switches into the crash keys, so write the crash keys again
++  // without the three switches.
 +  base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
 +  google_apis::SetUserSuppliedCredentials(
 +      command_line->GetSwitchValueASCII(switches::kYatesiumGoogleApiKey),
@@ -88,9 +99,11 @@ index dbf10a26e..8fecbd047 100644
 +  command_line->RemoveSwitch(switches::kYatesiumGoogleApiKey);
 +  command_line->RemoveSwitch(switches::kYatesiumGoogleClientId);
 +  command_line->RemoveSwitch(switches::kYatesiumGoogleClientSecret);
- }
- 
- void ChromeFeatureListCreator::CreateNetworkTimeTracker() {
++  crash_keys::SetSwitchesFromCommandLine(*command_line, GetSwitchFilter());
++
+   // `variations::CreateFeatureList()` calls this right after it converts
+   // about:flags to switches. Apply command-line switches to `local_state_` now
+   // so switches added from about:flags take effect (including during early
 diff --git a/components/webui/flags/BUILD.gn b/components/webui/flags/BUILD.gn
 index 3ff5c2d8b..37b03d5ca 100644
 --- a/components/webui/flags/BUILD.gn
@@ -108,10 +121,10 @@ index 3ff5c2d8b..37b03d5ca 100644
      ":switches",
      "//base",
 diff --git a/components/webui/flags/flags_state.cc b/components/webui/flags/flags_state.cc
-index a42ceee97..ba1eea694 100644
+index 2f621e743..cbb969579 100644
 --- a/components/webui/flags/flags_state.cc
 +++ b/components/webui/flags/flags_state.cc
-@@ -248,6 +248,15 @@ std::string GetCombinedOriginListValue(const FlagsStorage& flags_storage,
+@@ -244,6 +244,15 @@ std::string GetCombinedOriginListValue(const FlagsStorage& flags_storage,
    return CombineAndSanitizeOriginLists(existing_value, new_value);
  }
  
@@ -127,7 +140,7 @@ index a42ceee97..ba1eea694 100644
  std::string GetCombinedStringValue(const FlagsStorage& flags_storage,
                                     const base::CommandLine& command_line,
                                     const std::string& internal_entry_name,
-@@ -512,6 +521,10 @@ void FlagsState::SetOriginListFlag(const std::string& internal_name,
+@@ -508,6 +517,10 @@ void FlagsState::SetOriginListFlag(const std::string& internal_name,
  void FlagsState::SetStringFlag(const std::string& internal_name,
                                 const std::string& value,
                                 FlagsStorage* flags_storage) {
@@ -138,7 +151,7 @@ index a42ceee97..ba1eea694 100644
    flags_storage->SetStringFlag(internal_name, value);
  
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -740,6 +753,14 @@ void FlagsState::GetFlagFeatureEntries(
+@@ -736,6 +749,14 @@ void FlagsState::GetFlagFeatureEntries(
          break;
        case FeatureEntry::STRING_VALUE:
          data.Set("enabled", !is_default_value);
@@ -275,18 +288,18 @@ index dda7d5c53..580120675 100644
  }
  
 diff --git a/google_apis/api_key_cache.cc b/google_apis/api_key_cache.cc
-index d4ec88d82..ac9f1688e 100644
+index b5477f2a3..04c03c917 100644
 --- a/google_apis/api_key_cache.cc
 +++ b/google_apis/api_key_cache.cc
-@@ -17,6 +17,7 @@
+@@ -18,6 +18,7 @@
  #include "base/logging.h"
  #include "base/metrics/field_trial_params.h"
  #include "base/metrics/histogram_functions.h"
 +#include "base/no_destructor.h"
- #include "base/strings/stringize_macros.h"
- #include "build/branding_buildflags.h"
- #include "build/build_config.h"
-@@ -33,6 +34,19 @@ namespace google_apis {
+ #include "base/strings/strcat.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_util.h"
+@@ -37,6 +38,19 @@ namespace google_apis {
  
  namespace {
  
@@ -306,7 +319,7 @@ index d4ec88d82..ac9f1688e 100644
  const base::FeatureParam<std::string> kOverrideAPIKeyFeatureParam{
      &kOverrideAPIKeyFeature, /*name=*/"api_key", /*default_value=*/""};
  
-@@ -132,6 +146,15 @@ static std::string CalculateKeyValue(
+@@ -158,6 +172,15 @@ static std::string CalculateKeyValue(
  
  BASE_FEATURE(kOverrideAPIKeyFeature, base::FEATURE_DISABLED_BY_DEFAULT);
  
@@ -322,7 +335,7 @@ index d4ec88d82..ac9f1688e 100644
  ApiKeyCache::ApiKeyCache(const DefaultApiKeys& default_api_keys)
      : is_initialized_using_google_chrome_keys_(
            default_api_keys.is_using_google_chrome_keys) {
-@@ -146,6 +169,10 @@ ApiKeyCache::ApiKeyCache(const DefaultApiKeys& default_api_keys)
+@@ -172,6 +195,10 @@ ApiKeyCache::ApiKeyCache(const DefaultApiKeys& default_api_keys)
                                 environment.get(), command_line, gaia_config,
                                 default_api_keys.allow_override_via_environment,
                                 default_api_keys.allow_unset_values);
@@ -333,7 +346,7 @@ index d4ec88d82..ac9f1688e 100644
    base::UmaHistogramBoolean("Signin.APIKeyMatchesFeatureOnStartup",
                              api_key_from_feature == api_key_);
  
-@@ -266,6 +293,13 @@ ApiKeyCache::ApiKeyCache(const DefaultApiKeys& default_api_keys)
+@@ -292,6 +319,13 @@ ApiKeyCache::ApiKeyCache(const DefaultApiKeys& default_api_keys)
        default_api_keys.allow_override_via_environment,
        default_api_keys.allow_unset_values);
  

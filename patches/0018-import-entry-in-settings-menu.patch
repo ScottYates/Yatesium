@@ -1,22 +1,21 @@
 diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
-index a2dd519d2..7b4cef94e 100644
+index a51a5ea89..191b8312c 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
 +++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
-@@ -9,7 +9,8 @@ import type {SettingsMenuElement} from './settings_menu.js';
- export function getHtml(this: SettingsMenuElement) {
+@@ -12,7 +12,7 @@ export function getHtml(this: SettingsMenuElement) {
    return html`<!--_html_template_start_-->
  <div role="navigation">
--  <cr-menu-selector id="menu" selectable="a:not(#extensionsLink)"
-+  <cr-menu-selector id="menu"
-+      selectable="a:not(#extensionsLink):not(#importLink)"
+   <cr-menu-selector id="menu"
+-      selectable="a:not(#extensionsLink):not(#managementIcon)"
++      selectable="a:not(#extensionsLink):not(#importLink):not(#managementIcon)"
        attr-for-selected="href" @iron-activate="${this.onIronActivate_}"
        @click="${this.onLinkClick_}" selected-attribute="selected">
      ${this.settingsRefresh2026Enabled_ ? html`
-@@ -156,6 +157,14 @@ export function getHtml(this: SettingsMenuElement) {
+@@ -161,6 +161,14 @@ export function getHtml(this: SettingsMenuElement) {
        <div class="cr-icon icon-external"></div>
        <cr-ripple></cr-ripple>
      </a>
-+    <a role="menuitem" id="importLink" class="cr-nav-menu-item"
++    <a role="menuitem" id="importLink" class="cr-nav-menu-item menu-item"
 +        href="chrome://import" target="_blank"
 +        title="$i18n{yatesiumImportTooltip}">
 +      <cr-icon icon="cr:sync"></cr-icon>
@@ -24,28 +23,28 @@ index a2dd519d2..7b4cef94e 100644
 +      <div class="cr-icon icon-external"></div>
 +      <cr-ripple></cr-ripple>
 +    </a>
-     <a role="menuitem" id="about-menu" href="/help" class="cr-nav-menu-item">
-       <cr-icon icon="cr:chrome-product"></cr-icon>
-       <span class="menu-label">$i18n{aboutPageTitle}</span>
+     <a role="menuitem" id="about-menu" href="/help"
+         class="cr-nav-menu-item menu-item">
+       <cr-icon icon="${this.getRouteIcon_(routes.ABOUT)}"></cr-icon>
 diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
-index 3d6f848d2..5434f2b3f 100644
+index 1323457cd..b8bb856d8 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.ts
 +++ b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
-@@ -145,7 +145,8 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
-    * accessibility purposes, taps are handled separately.
+@@ -159,7 +159,8 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
     */
    protected onLinkClick_(event: Event) {
--    if ((event.target as HTMLElement).matches('a:not(#extensionsLink)')) {
-+    if ((event.target as HTMLElement)
-+            .matches('a:not(#extensionsLink):not(#importLink)')) {
+     if ((event.target as HTMLElement)
+-            .matches('a:not(#extensionsLink):not(#managementIcon)')) {
++            .matches(
++                'a:not(#extensionsLink):not(#importLink):not(#managementIcon)')) {
        event.preventDefault();
      }
    }
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index ca5d27291..ee3c6b7b0 100644
+index 74376bc28..c1f03bc4f 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -4454,6 +4454,11 @@ void AddSystemStrings(content::WebUIDataSource* html_source) {
+@@ -4383,6 +4383,11 @@ void AddSystemStrings(content::WebUIDataSource* html_source) {
  void AddExtensionsStrings(content::WebUIDataSource* html_source) {
    html_source->AddLocalizedString("extensionsPageTitle",
                                    IDS_SETTINGS_EXTENSIONS_CHECKBOX_LABEL);
