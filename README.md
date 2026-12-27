@@ -480,11 +480,10 @@ What still says Chrome or Chromium, and why:
 
 On a certificate signed by an authority the browser does not know
 (`net::ERR_CERT_AUTHORITY_INVALID`), which is what a self-signed certificate on
-a device at home produces, the "Advanced" button works differently. The first
-click opens the details as usual. The button then reads "Proceed to <host>
-(unsafe)" and the second click goes to the site, so the small link at the bottom
-is no longer the only way through. The details cannot be collapsed again, which
-is the trade for the shorter path.
+a device at home produces, the "Advanced" button is the proceed link. It reads
+"Proceed to <host> (unsafe)" and one click goes to the site. The details section
+behind it does not open, so the explanation and the small link at the bottom are
+not shown; the error code stays visible above the button.
 
 Every other certificate error keeps the stock behaviour, including an expired
 certificate, a name mismatch, a revoked certificate, and any error on a page
@@ -584,7 +583,7 @@ only the files they touch are recompiled.
 | `patches/0023` | The update check on the About page does not wait for the automatic check's start-up delay |
 | `patches/0024` | Twice-daily update check that shows an "Update" bar instead of downloading on its own |
 | `patches/0025` | Start-up values in `Data\Startup` instead of the registry, with a one-time move; native messaging hosts from `Data\NativeMessagingHosts` |
-| `patches/0026` | On `ERR_CERT_AUTHORITY_INVALID`, the "Advanced" button proceeds to the site on its second click instead of hiding the details again |
+| `patches/0026` | On `ERR_CERT_AUTHORITY_INVALID`, the "Advanced" button becomes the proceed link: it carries that link's text and one click goes to the site |
 | `scripts/make_branding.py` | Regenerates the files in `branding/` |
 | `scripts/check_patches.py` | Checks the changes against a Chromium version |
 | `flags.gn` | Build arguments |
