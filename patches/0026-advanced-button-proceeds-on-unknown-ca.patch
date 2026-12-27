@@ -1,0 +1,73 @@
+diff --git a/components/security_interstitials/core/browser/resources/interstitial_large.js b/components/security_interstitials/core/browser/resources/interstitial_large.js
+index 5f421744..e99396dc 100644
+--- a/components/security_interstitials/core/browser/resources/interstitial_large.js
++++ b/components/security_interstitials/core/browser/resources/interstitial_large.js
+@@ -69,6 +69,13 @@ function setupEvents() {
+   const ssl = interstitialType === 'SSL';
+   const captivePortal = interstitialType === 'CAPTIVE_PORTAL';
+   const badClock = ssl && loadTimeData.getBoolean('bad_clock');
++  // Yatesium: on a certificate signed by an authority the browser does not
++  // know, such as a self-signed certificate on a device at home, the button
++  // that would say "Hide advanced" proceeds to the site instead. The first
++  // click still opens the details, so accepting such a certificate takes two
++  // clicks and the details are read on the way.
++  const unknownAuthority = loadTimeData.valueExists('errorCode') &&
++      loadTimeData.getString('errorCode') === 'net::ERR_CERT_AUTHORITY_INVALID';
+   const lookalike = interstitialType === 'LOOKALIKE';
+   const billing =
+       interstitialType === 'SAFEBROWSING' && loadTimeData.getBoolean('billing');
+@@ -257,6 +264,10 @@ function setupEvents() {
+     });
+   }
+ 
++  // Yatesium: see above. The proceed link only exists on an overridable page.
++  const proceedFromDetailsButton = ssl && overridable && !badClock &&
++      unknownAuthority && !!document.querySelector('#proceed-link');
++
+   const detailsButton = document.querySelector('#details-button');
+   if (captivePortal || billing || lookalike || insecureForm || httpsOnly ||
+       enterpriseWarn || enterpriseBlock || supervisedUserVerify ||
+@@ -290,9 +301,23 @@ function setupEvents() {
+         'aria-expanded',
+         !document.querySelector('#details').classList.contains(HIDDEN_CLASS));
+     detailsButton.addEventListener('click', function(event) {
++      // Yatesium: with the details already open, this button is the proceed
++      // link, so clicking it goes to the site.
++      if (proceedFromDetailsButton &&
++          !document.querySelector('#details').classList.contains(
++              HIDDEN_CLASS)) {
++        sendCommand(SecurityInterstitialCommandId.CMD_PROCEED);
++        return;
++      }
++
+       const hiddenDetails =
+           document.querySelector('#details').classList.toggle(HIDDEN_CLASS);
+-      detailsButton.setAttribute('aria-expanded', !hiddenDetails);
++      if (hiddenDetails || !proceedFromDetailsButton) {
++        detailsButton.setAttribute('aria-expanded', !hiddenDetails);
++      } else {
++        // The button no longer opens or closes the details.
++        detailsButton.removeAttribute('aria-expanded');
++      }
+ 
+       const mainContent = document.querySelector('#main-content');
+       if (mobileNav) {
+@@ -302,9 +327,15 @@ function setupEvents() {
+         mainContent.classList.remove(HIDDEN_CLASS);
+       }
+ 
+-      detailsButton.innerText = hiddenDetails ?
+-          loadTimeData.getString('openDetails') :
+-          loadTimeData.getString('closeDetails');
++      if (hiddenDetails) {
++        detailsButton.innerText = loadTimeData.getString('openDetails');
++      } else if (proceedFromDetailsButton) {
++        // Yatesium: the same words the proceed link uses, host and all.
++        detailsButton.innerText =
++            document.querySelector('#proceed-link').textContent.trim();
++      } else {
++        detailsButton.innerText = loadTimeData.getString('closeDetails');
++      }
+       if (!expandedDetails) {
+         // Record a histogram entry only the first time that details is opened.
+         sendCommand(SecurityInterstitialCommandId.CMD_SHOW_MORE_SECTION);

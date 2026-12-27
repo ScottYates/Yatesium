@@ -476,6 +476,20 @@ What still says Chrome or Chromium, and why:
 - Internal identifiers that are not shown in the interface, such as window
   class names and some file names inside the `Data` folder.
 
+## Certificate warnings
+
+On a certificate signed by an authority the browser does not know
+(`net::ERR_CERT_AUTHORITY_INVALID`), which is what a self-signed certificate on
+a device at home produces, the "Advanced" button works differently. The first
+click opens the details as usual. The button then reads "Proceed to <host>
+(unsafe)" and the second click goes to the site, so the small link at the bottom
+is no longer the only way through. The details cannot be collapsed again, which
+is the trade for the shorter path.
+
+Every other certificate error keeps the stock behaviour, including an expired
+certificate, a name mismatch, a revoked certificate, and any error on a page
+that cannot be overridden at all.
+
 ## Installing extensions
 
 - Web Store (Google's Chrome Web Store): works as in Chromium. Google removed
@@ -570,6 +584,7 @@ only the files they touch are recompiled.
 | `patches/0023` | The update check on the About page does not wait for the automatic check's start-up delay |
 | `patches/0024` | Twice-daily update check that shows an "Update" bar instead of downloading on its own |
 | `patches/0025` | Start-up values in `Data\Startup` instead of the registry, with a one-time move; native messaging hosts from `Data\NativeMessagingHosts` |
+| `patches/0026` | On `ERR_CERT_AUTHORITY_INVALID`, the "Advanced" button proceeds to the site on its second click instead of hiding the details again |
 | `scripts/make_branding.py` | Regenerates the files in `branding/` |
 | `scripts/check_patches.py` | Checks the changes against a Chromium version |
 | `flags.gn` | Build arguments |
