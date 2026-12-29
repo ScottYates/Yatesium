@@ -504,7 +504,23 @@ that cannot be overridden at all.
   now): open `yatesium://extensions`, turn on Developer mode and use "Load
   unpacked", or drag a `.crx` file onto the page.
 
-Extensions keep updating from the `update_url` in their manifest.
+### Updating extensions
+
+An extension that updates from the Chrome Web Store keeps updating as it does
+in Chromium, with no setting to change.
+
+An extension that names its own `update_url`, anywhere outside the Web Store,
+updates only once that is switched on for it. Open `yatesium://extensions`,
+click Details on the extension, and turn on "Update automatically from outside
+the Web Store". The host the updates come from is shown under the switch. Until
+it is switched on, that server is not contacted at all, not even by a manual
+update check.
+
+The URL can be any host: a GitHub release, a server at home, a store other than
+Google's. The update is a CRX signed with the same key as the installed
+extension, so it has to come from whoever built it. The switch does not appear
+for an extension loaded as an unpacked folder, because Chromium cannot replace
+an unpacked extension with a downloaded one.
 
 Because any site can now offer an extension, read the install prompt before
 accepting it.
@@ -583,6 +599,7 @@ only the files they touch are recompiled.
 | `patches/0023` | The update check on the About page does not wait for the automatic check's start-up delay |
 | `patches/0024` | Twice-daily update check that shows an "Update" bar instead of downloading on its own |
 | `patches/0025` | Start-up values in `Data\Startup` instead of the registry, with a one-time move; native messaging hosts from `Data\NativeMessagingHosts` |
+| `patches/0027` | Per-extension permission, off unless set, to update from an `update_url` outside the Chrome Web Store, with a switch in the extension's Details page |
 | `patches/0026` | On `ERR_CERT_AUTHORITY_INVALID`, the "Advanced" button becomes the proceed link: it carries that link's text and one click goes to the site |
 | `scripts/make_branding.py` | Regenerates the files in `branding/` |
 | `scripts/check_patches.py` | Checks the changes against a Chromium version |

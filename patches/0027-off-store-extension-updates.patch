@@ -1,0 +1,274 @@
+diff --git a/chrome/browser/extensions/api/developer_private/developer_private_functions.cc b/chrome/browser/extensions/api/developer_private/developer_private_functions.cc
+index 163b6cc..acddb3f 100644
+--- a/chrome/browser/extensions/api/developer_private/developer_private_functions.cc
++++ b/chrome/browser/extensions/api/developer_private/developer_private_functions.cc
+@@ -710,6 +710,11 @@ DeveloperPrivateUpdateExtensionConfigurationFunction::Run() {
+         ->SetReportingAllForExtension(update.extension_id,
+                                       *update.error_collection);
+   }
++  if (update.off_store_updates) {
++    // Yatesium: permission to update from a URL outside the Web Store.
++    util::SetOffStoreUpdatesEnabled(update.extension_id, browser_context(),
++                                    *update.off_store_updates);
++  }
+   if (update.host_access != developer::HostAccess::kNone) {
+     PermissionsManager* manager = PermissionsManager::Get(browser_context());
+     if (!manager->CanAffectExtension(*extension)) {
+diff --git a/chrome/browser/extensions/api/developer_private/extension_info_generator.cc b/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
+index cf39476..75cb4b7 100644
+--- a/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
++++ b/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
+@@ -721,6 +721,13 @@ void ExtensionInfoGenerator::FillExtensionInfo(const Extension& extension,
+   info.file_access_pending_change = false;
+ #endif
+ 
++  // Yatesium: updates from a URL outside the Web Store.
++  info.off_store_updates.is_enabled =
++      util::UpdatesFromOutsideWebstore(extension);
++  info.off_store_updates.is_active =
++      info.off_store_updates.is_enabled &&
++      util::AreOffStoreUpdatesEnabled(extension.id(), browser_context_);
++
+   // Home page.
+   info.home_page.url = ManifestURL::GetHomepageURL(&extension).spec();
+   info.home_page.specified = ManifestURL::SpecifiedHomepageURL(&extension);
+diff --git a/chrome/browser/extensions/updater/extension_updater.cc b/chrome/browser/extensions/updater/extension_updater.cc
+index 07ddb92..085ac48 100644
+--- a/chrome/browser/extensions/updater/extension_updater.cc
++++ b/chrome/browser/extensions/updater/extension_updater.cc
+@@ -45,6 +45,7 @@
+ #include "extensions/browser/extension_prefs.h"
+ #include "extensions/browser/extension_registrar.h"
+ #include "extensions/browser/extension_registry.h"
++#include "extensions/browser/extension_util.h"
+ #include "extensions/browser/forced_extensions/install_stage_tracker.h"
+ #include "extensions/browser/install/crx_install_error.h"
+ #include "extensions/browser/pending_extension_info.h"
+@@ -409,6 +410,13 @@ void ExtensionUpdater::EraseUnupdatableIds(std::set<ExtensionId>& ids) const {
+       if (!Manifest::IsAutoUpdateableLocation(extension->location())) {
+         return true;
+       }
++      // Yatesium: an extension that updates from a URL outside the Web Store
++      // is left out until that is switched on for it, so its update server is
++      // not contacted at all before then.
++      if (util::UpdatesFromOutsideWebstore(*extension) &&
++          !util::AreOffStoreUpdatesEnabled(id, profile_)) {
++        return true;
++      }
+     } else {
+       // Remove pending extensions that aren't from an autoupdatable
+       // source.
+diff --git a/chrome/browser/resources/extensions/detail_view.html.ts b/chrome/browser/resources/extensions/detail_view.html.ts
+index aae582b..9ba420f 100644
+--- a/chrome/browser/resources/extensions/detail_view.html.ts
++++ b/chrome/browser/resources/extensions/detail_view.html.ts
+@@ -405,6 +405,18 @@ this text can be found by Ctrl + F because it isn't hidden. -->
+             </div>
+           </extensions-toggle-row>
+         ` : ''}
++        ${this.data.offStoreUpdates.isEnabled ? html`
++          <extensions-toggle-row id="allow-off-store-updates"
++              ?checked="${this.data.offStoreUpdates.isActive}" class="hr"
++              @change="${this.onAllowOffStoreUpdatesChange_}">
++            <div>
++              <div>$i18n{yatesiumOffStoreUpdates}</div>
++              <div class="section-content" id="off-store-update-host">
++                ${this.getOffStoreUpdateHost_()}
++              </div>
++            </div>
++          </extensions-toggle-row>
++        ` : ''}
+         ${this.data.errorCollection.isEnabled ? html`
+           <extensions-toggle-row id="collect-errors"
+               ?checked="${this.data.errorCollection.isActive}" class="hr"
+diff --git a/chrome/browser/resources/extensions/detail_view.ts b/chrome/browser/resources/extensions/detail_view.ts
+index 034fa8b..97ebe64 100644
+--- a/chrome/browser/resources/extensions/detail_view.ts
++++ b/chrome/browser/resources/extensions/detail_view.ts
+@@ -390,6 +390,24 @@ export class ExtensionsDetailViewElement extends
+                 '#allow-user-scripts')!.checked);
+   }
+ 
++  // Yatesium: the host the extension's own update URL points at, shown under
++  // the permission to update from outside the Web Store.
++  protected getOffStoreUpdateHost_(): string {
++    try {
++      return new URL(this.data.updateUrl).host;
++    } catch {
++      return this.data.updateUrl;
++    }
++  }
++
++  protected onAllowOffStoreUpdatesChange_() {
++    this.delegate.setItemOffStoreUpdates(
++        this.data.id,
++        this.shadowRoot
++            .querySelector<ExtensionsToggleRowElement>(
++                '#allow-off-store-updates')!.checked);
++  }
++
+   protected onAllowOnFileUrlsChange_() {
+     this.delegate.setItemAllowedOnFileUrls(
+         this.data.id,
+diff --git a/chrome/browser/resources/extensions/item.ts b/chrome/browser/resources/extensions/item.ts
+index ea431e2..2925ac4 100644
+--- a/chrome/browser/resources/extensions/item.ts
++++ b/chrome/browser/resources/extensions/item.ts
+@@ -39,6 +39,7 @@ export interface ItemDelegate {
+   setItemAllowedIncognito(id: string, isAllowedIncognito: boolean): void;
+   setItemAllowedUserScripts(id: string, isAllowedUserScripts: boolean): void;
+   setItemAllowedOnFileUrls(id: string, isAllowedOnFileUrls: boolean): void;
++  setItemOffStoreUpdates(id: string, enabled: boolean): void;
+   setItemHostAccess(id: string, hostAccess: chrome.developerPrivate.HostAccess):
+       void;
+   setItemCollectsErrors(id: string, collectsErrors: boolean): void;
+@@ -91,6 +92,7 @@ export class DummyItemDelegate {
+   setItemAllowedIncognito(_id: string, _isAllowedIncognito: boolean) {}
+   setItemAllowedUserScripts(_id: string, _isAllowedUserScripts: boolean) {}
+   setItemAllowedOnFileUrls(_id: string, _isAllowedOnFileUrls: boolean) {}
++  setItemOffStoreUpdates(_id: string, _enabled: boolean) {}
+   setItemHostAccess(
+       _id: string, _hostAccess: chrome.developerPrivate.HostAccess) {}
+   setItemCollectsErrors(_id: string, _collectsErrors: boolean) {}
+diff --git a/chrome/browser/resources/extensions/service.ts b/chrome/browser/resources/extensions/service.ts
+index b70ac01..6114372 100644
+--- a/chrome/browser/resources/extensions/service.ts
++++ b/chrome/browser/resources/extensions/service.ts
+@@ -281,6 +281,13 @@ export class Service implements ServiceInterface {
+     });
+   }
+ 
++  setItemOffStoreUpdates(id: string, enabled: boolean) {
++    this.updateExtensionConfiguration_({
++      extensionId: id,
++      offStoreUpdates: enabled,
++    });
++  }
++
+   setItemAllowedOnFileUrls(id: string, isAllowedOnFileUrls: boolean) {
+     this.updateExtensionConfiguration_({
+       extensionId: id,
+diff --git a/chrome/browser/ui/webui/extensions/extensions_ui.cc b/chrome/browser/ui/webui/extensions/extensions_ui.cc
+index 94c66bc..6035936 100644
+--- a/chrome/browser/ui/webui/extensions/extensions_ui.cc
++++ b/chrome/browser/ui/webui/extensions/extensions_ui.cc
+@@ -461,6 +461,10 @@ content::WebUIDataSource* CreateAndAddExtensionsSource(Profile* profile,
+                              GURL(chrome::kRemoveNonCWSExtensionURL),
+                              g_browser_process->GetApplicationLocale())
+                              .spec()));
++  // Yatesium: the per-extension permission to update from outside the store.
++  source->AddString("yatesiumOffStoreUpdates",
++                    u"Update automatically from outside the Web Store");
++
+   source->AddString("enhancedSafeBrowsingWarningHelpUrl",
+                     chrome::kCwsEnhancedSafeBrowsingLearnMoreURL);
+   source->AddString(
+diff --git a/chrome/common/extensions/api/developer_private.webidl b/chrome/common/extensions/api/developer_private.webidl
+index aa1f3fc..e96cc1b 100644
+--- a/chrome/common/extensions/api/developer_private.webidl
++++ b/chrome/common/extensions/api/developer_private.webidl
+@@ -240,6 +240,9 @@ dictionary ExtensionInfo {
+   required boolean mustRemainInstalled;
+   required DOMString name;
+   required boolean offlineEnabled;
++  // Yatesium: isEnabled is true when this extension updates from a URL outside
++  // the Web Store, isActive when it is allowed to.
++  required AccessModifier offStoreUpdates;
+   OptionsPage optionsPage;
+   DOMString path;
+   required Permissions permissions;
+@@ -284,6 +287,8 @@ dictionary ExtensionConfigurationUpdate {
+   boolean incognitoAccess;
+   boolean userScriptsAccess;
+   boolean errorCollection;
++  // Yatesium: allow updates from a URL outside the Web Store.
++  boolean offStoreUpdates;
+   HostAccess hostAccess;
+   boolean showAccessRequestsInToolbar;
+   SafetyCheckWarningReason acknowledgeSafetyCheckWarningReason;
+diff --git a/extensions/browser/extension_util.cc b/extensions/browser/extension_util.cc
+index 81a77a5..884aeec 100644
+--- a/extensions/browser/extension_util.cc
++++ b/extensions/browser/extension_util.cc
+@@ -43,7 +43,9 @@
+ #include "extensions/common/extension_set.h"
+ #include "extensions/common/feature_switch.h"
+ #include "extensions/common/features/feature.h"
++#include "extensions/common/extension_urls.h"
+ #include "extensions/common/manifest.h"
++#include "extensions/common/manifest_url_handlers.h"
+ #include "extensions/common/manifest_handlers/incognito_info.h"
+ #include "extensions/common/manifest_handlers/shared_module_info.h"
+ #include "extensions/common/mojom/api_permission_id.mojom.h"
+@@ -70,6 +72,10 @@ namespace extensions::util {
+ 
+ namespace {
+ 
++// Yatesium: per-extension permission to update from a URL outside the Chrome
++// Web Store. An absent value means the extension does not have it.
++constexpr char kOffStoreUpdatesPref[] = "yatesium_offstore_updates";
++
+ #if BUILDFLAG(IS_CHROMEOS)
+ bool IsSigninProfileTestExtensionOnTestImage(const Extension* extension) {
+   if (extension->id() != extension_misc::kSigninProfileTestExtensionId) {
+@@ -313,6 +319,33 @@ bool AllowFileAccess(const ExtensionId& extension_id,
+          ExtensionPrefs::Get(context)->AllowFileAccess(extension_id);
+ }
+ 
++bool UpdatesFromOutsideWebstore(const Extension& extension) {
++  // An extension in a location that never auto-updates, an unpacked folder for
++  // instance, is left alone.
++  if (!Manifest::IsAutoUpdateableLocation(extension.location())) {
++    return false;
++  }
++  // An extension that names no update URL is checked against the Web Store.
++  const GURL update_url = ManifestURL::GetUpdateURL(&extension);
++  return !update_url.is_empty() &&
++         !extension_urls::IsWebstoreUpdateUrl(update_url);
++}
++
++bool AreOffStoreUpdatesEnabled(const ExtensionId& extension_id,
++                               content::BrowserContext* context) {
++  bool enabled = false;
++  return ExtensionPrefs::Get(context)->ReadPrefAsBoolean(
++             extension_id, kOffStoreUpdatesPref, &enabled) &&
++         enabled;
++}
++
++void SetOffStoreUpdatesEnabled(const ExtensionId& extension_id,
++                               content::BrowserContext* context,
++                               bool enabled) {
++  ExtensionPrefs::Get(context)->UpdateExtensionPref(
++      extension_id, kOffStoreUpdatesPref, base::Value(enabled));
++}
++
+ const std::string& GetPartitionDomainForExtension(const Extension* extension) {
+   // Extensions use their own ID for a partition domain.
+   return extension->id();
+diff --git a/extensions/browser/extension_util.h b/extensions/browser/extension_util.h
+index b2d896f..f6977a3 100644
+--- a/extensions/browser/extension_util.h
++++ b/extensions/browser/extension_util.h
+@@ -97,6 +97,22 @@ bool IsPromptingEnabled();
+ bool AllowFileAccess(const ExtensionId& extension_id,
+                      content::BrowserContext* context);
+ 
++// Yatesium: returns true if `extension` would update from a URL outside the
++// Chrome Web Store, in which case it updates only with the per-extension
++// permission below.
++bool UpdatesFromOutsideWebstore(const Extension& extension);
++
++// Yatesium: returns true if `extension_id` may update from the URL in its own
++// manifest when that URL is outside the Chrome Web Store. Off unless set.
++bool AreOffStoreUpdatesEnabled(const ExtensionId& extension_id,
++                               content::BrowserContext* context);
++
++// Yatesium: sets whether `extension_id` may update from a URL outside the
++// Chrome Web Store.
++void SetOffStoreUpdatesEnabled(const ExtensionId& extension_id,
++                               content::BrowserContext* context,
++                               bool enabled);
++
+ // Returns the StoragePartition domain for `extension`.
+ // Note: The reference returned has the same lifetime as `extension`.
+ const std::string& GetPartitionDomainForExtension(const Extension* extension);
