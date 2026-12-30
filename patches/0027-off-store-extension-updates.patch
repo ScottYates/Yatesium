@@ -199,19 +199,20 @@ index aa1f3fc..e96cc1b 100644
    boolean showAccessRequestsInToolbar;
    SafetyCheckWarningReason acknowledgeSafetyCheckWarningReason;
 diff --git a/extensions/browser/extension_util.cc b/extensions/browser/extension_util.cc
-index 81a77a5..884aeec 100644
+index 81a77a5..ab118f7 100644
 --- a/extensions/browser/extension_util.cc
 +++ b/extensions/browser/extension_util.cc
-@@ -43,7 +43,9 @@
+@@ -43,8 +43,10 @@
  #include "extensions/common/extension_set.h"
  #include "extensions/common/feature_switch.h"
  #include "extensions/common/features/feature.h"
 +#include "extensions/common/extension_urls.h"
  #include "extensions/common/manifest.h"
-+#include "extensions/common/manifest_url_handlers.h"
  #include "extensions/common/manifest_handlers/incognito_info.h"
++#include "extensions/common/manifest_handlers/manifest_url_handlers.h"
  #include "extensions/common/manifest_handlers/shared_module_info.h"
  #include "extensions/common/mojom/api_permission_id.mojom.h"
+ #include "extensions/common/mojom/manifest.mojom.h"
 @@ -70,6 +72,10 @@ namespace extensions::util {
  
  namespace {
