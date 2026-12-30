@@ -130,6 +130,18 @@ index ea431e2..2925ac4 100644
    setItemHostAccess(
        _id: string, _hostAccess: chrome.developerPrivate.HostAccess) {}
    setItemCollectsErrors(_id: string, _collectsErrors: boolean) {}
+diff --git a/chrome/browser/resources/extensions/item_util.ts b/chrome/browser/resources/extensions/item_util.ts
+index 5500975..d421a5e 100644
+--- a/chrome/browser/resources/extensions/item_util.ts
++++ b/chrome/browser/resources/extensions/item_util.ts
+@@ -320,6 +320,7 @@ export function createDummyExtensionInfo():
+     mustRemainInstalled: false,
+     name: '',
+     offlineEnabled: false,
++    offStoreUpdates: {isEnabled: false, isActive: false},
+     permissions: {simplePermissions: []},
+     runtimeErrors: [],
+     runtimeWarnings: [],
 diff --git a/chrome/browser/resources/extensions/service.ts b/chrome/browser/resources/extensions/service.ts
 index b70ac01..6114372 100644
 --- a/chrome/browser/resources/extensions/service.ts
