@@ -272,3 +272,26 @@ index b2d896f..f6977a3 100644
  // Returns the StoragePartition domain for `extension`.
  // Note: The reference returned has the same lifetime as `extension`.
  const std::string& GetPartitionDomainForExtension(const Extension* extension);
+diff --git a/tools/typescript/definitions/developer_private.d.ts b/tools/typescript/definitions/developer_private.d.ts
+index 507b003..37482ec 100644
+--- a/tools/typescript/definitions/developer_private.d.ts
++++ b/tools/typescript/definitions/developer_private.d.ts
+@@ -239,6 +239,9 @@ declare global {
+         mustRemainInstalled: boolean;
+         name: string;
+         offlineEnabled: boolean;
++        // Yatesium: isEnabled is true when this extension updates from a URL
++        // outside the Web Store, isActive when it is allowed to.
++        offStoreUpdates: AccessModifier;
+         optionsPage?: OptionsPage;
+         path?: string;
+         permissions: Permissions;
+@@ -278,6 +281,8 @@ declare global {
+         incognitoAccess?: boolean;
+         userScriptsAccess?: boolean;
+         errorCollection?: boolean;
++        // Yatesium: allow updates from a URL outside the Web Store.
++        offStoreUpdates?: boolean;
+         hostAccess?: HostAccess;
+         showAccessRequestsInToolbar?: boolean;
+         acknowledgeSafetyCheckWarningReason?: SafetyCheckWarningReason;
